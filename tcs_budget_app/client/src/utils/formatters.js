@@ -1,46 +1,38 @@
 /**
- * Función Stateless: Formatea un número como moneda local o extranjera.
+ * Formatea un número como moneda local o USD según el idioma activo (Stateless).
  * @param {number} amount - El monto numérico a formatear.
- * @param {string} currency - Código de moneda ISO (default 'USD').
- * @param {string} locale - Configuración regional (default 'es-PE' o 'es-MX').
- * @returns {string} Texto formateado (ej. "$1,250.50" o "S/ 1,250.50")
+ * @param {string} lang - El código de idioma activo ('es' o 'en').
+ * @returns {string} El monto formateado.
  */
-export const formatCurrency = (amount, currency = 'USD', locale = 'es-PE') => {
-  const validAmount = typeof amount === 'number' && !isNaN(amount) ? amount : 0;
+export const formatCurrency = (amount, lang = 'es') => {
+  const numericAmount = Number(amount) || 0;
+  
+  const locale = lang === 'en' ? 'en-US' : 'es-PE';
+  const currency = lang === 'en' ? 'USD' : 'PEN';
 
   return new Intl.NumberFormat(locale, {
     style: 'currency',
     currency: currency,
     minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(validAmount);
+    maximumFractionDigits: 2
+  }).format(numericAmount);
 };
 
 /**
- * Función Stateless: Convierte una fecha ISO en un formato legible o relativo.
- * @param {string|Date} dateInput - Fecha a formatear.
- * @param {string} locale - Configuración regional (default 'es-PE').
- * @returns {string} Texto formateado (ej. "Hoy", "Ayer", "3 sep. 2026")
+ * Formatea una fecha según la convención regional (Stateless).
+ * @param {string|Date} dateString - La fecha en string o Date.
+ * @param {string} lang - El código de idioma activo ('es' o 'en').
+ * @returns {string} La fecha formateada de acuerdo a la región.
  */
-export const formatDateLabel = (dateInput, locale = 'es-PE') => {
-  if (!dateInput) return '-';
+export const formatDateLabel = (dateString, lang = 'es') => {
+  if (!dateString) return '';
 
-  const date = new Date(dateInput);
-  if (isNaN(date.getTime())) return '-';
-
-  const now = new Date();
-  
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const targetDate = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-
-  const diffInDays = Math.round((today - targetDate) / (1000 * 60 * 60 * 24));
-
-  if (diffInDays === 0) return 'Hoy';
-  if (diffInDays === 1) return 'Ayer';
+  const date = new Date(dateString);
+  const locale = lang === 'en' ? 'en-US' : 'es-PE';
 
   return new Intl.DateTimeFormat(locale, {
-    day: 'numeric',
+    year: 'numeric',
     month: 'short',
-    year: 'numeric'
+    day: 'numeric'
   }).format(date);
 };

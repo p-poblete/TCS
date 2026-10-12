@@ -1,0 +1,48 @@
+{
+  "header": {
+    "title": "Monthly Budget Manager",
+    "subtitle": "N-Tier Web Architecture Demo (UI → Business Logic → Data Access)",
+    "darkMode": "Dark Mode",
+    "lightMode": "Light Mode"
+  },
+  "metrics": {
+    "totalIncome": "Total Income",
+    "totalExpenses": "Total Expenses",
+    "netBalance": "Net Balance"
+  },
+  "budgetRules": {
+    "needs": "Basic Needs (50%)",
+    "wants": "Wants (30%)",
+    "savings": "Savings (20%)",
+    "limit": "Limit",
+    "target": "Target",
+    "exceededNeeds": "You have exceeded the recommended limit for Needs.",
+    "exceededWants": "You have exceeded the recommended limit for Wants."
+  },
+  "form": {
+    "descPlaceholder": "Description (e.g., Rent, Salary)",
+    "amountPlaceholder": "Amount",
+    "typeIncome": "Income",
+    "typeExpense": "Expense",
+    "catNeeds": "Needs (50%)",
+    "catWants": "Wants (30%)",
+    "catSavings": "Savings (20%)",
+    "submitBtn": "REGISTER",
+    "invalidDesc": "Description must be 3-50 alphanumeric characters.",
+    "invalidAmount": "Amount must be a positive number greater than 0 (max 2 decimals)."
+  },
+  "history": {
+    "title": "History",
+    "showing": "Showing {{count}} of {{total}}",
+    "searchPlaceholder": "Search transaction...",
+    "filterAll": "All",
+    "filterIncome": "Income",
+    "filterExpense": "Expenses",
+    "thDate": "Date",
+    "thDesc": "Description",
+    "thType": "Type",
+    "thCategory": "Category",
+    "thAmount": "Amount",
+    "empty": "No transactions found."
+  }
+}

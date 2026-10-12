@@ -1,0 +1,48 @@
+{
+  "header": {
+    "title": "Gestor de Presupuesto Mensual",
+    "subtitle": "Demostración de Arquitectura Web N-Capas (UI → Business Logic → Data Access)",
+    "darkMode": "Modo Oscuro",
+    "lightMode": "Modo Claro"
+  },
+  "metrics": {
+    "totalIncome": "Ingresos Totales",
+    "totalExpenses": "Gastos Totales",
+    "netBalance": "Balance Neto"
+  },
+  "budgetRules": {
+    "needs": "Necesidades Básicas (50%)",
+    "wants": "Deseos (30%)",
+    "savings": "Ahorro (20%)",
+    "limit": "Límite",
+    "target": "Meta",
+    "exceededNeeds": "Has superado el límite recomendado para Necesidades.",
+    "exceededWants": "Has superado el límite recomendado para Deseos."
+  },
+  "form": {
+    "descPlaceholder": "Descripción (ej. Alquiler, Sueldo)",
+    "amountPlaceholder": "Monto",
+    "typeIncome": "Ingreso",
+    "typeExpense": "Gasto",
+    "catNeeds": "Necesidades (50%)",
+    "catWants": "Deseos (30%)",
+    "catSavings": "Ahorro (20%)",
+    "submitBtn": "REGISTRAR",
+    "invalidDesc": "La descripción debe tener entre 3 y 50 caracteres alfanuméricos.",
+    "invalidAmount": "El monto debe ser un valor positivo mayor a 0 (máximo 2 decimales)."
+  },
+  "history": {
+    "title": "Historial",
+    "showing": "Mostrando {{count}} de {{total}}",
+    "searchPlaceholder": "Buscar movimiento...",
+    "filterAll": "Todos",
+    "filterIncome": "Ingresos",
+    "filterExpense": "Gastos",
+    "thDate": "Fecha",
+    "thDesc": "Descripción",
+    "thType": "Tipo",
+    "thCategory": "Categoría",
+    "thAmount": "Monto",
+    "empty": "No se encontraron movimientos."
+  }
+}
