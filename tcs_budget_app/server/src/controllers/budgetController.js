@@ -1,11 +1,22 @@
 const budgetService = require('../services/budgetService');
+const { userRoom } = require('../services/authService');
 
 class BudgetController {
+  importTransactions(req, res) {
+    try {
+      const imported = budgetService.importTransactions(req.user.id, req.body.transactions);
+      req.app.get('io')?.to(userRoom(req.user.id)).emit('budget_imported', { count: imported.length });
+      return res.status(201).json({ imported: imported.length });
+    } catch (error) {
+      return res.status(error.status || 400).json({ error: error.message });
+    }
+  }
+
   // GET /api/budget
   getSummary(req, res) {
     try {
       const targetCurrency = req.query.currency || 'USD';
-      const summary = budgetService.getBudgetSummary(targetCurrency);
+      const summary = budgetService.getBudgetSummary(req.user.id, targetCurrency);
       return res.status(200).json(summary);
     } catch (error) {
       return res.status(500).json({ error: error.message });
@@ -15,13 +26,15 @@ class BudgetController {
   // POST /api/transactions
   createTransaction(req, res) {
     try {
-      const newTransaction = budgetService.addTransaction(req.body);
+      const newTransaction = budgetService.addTransaction(req.user.id, req.body);
       
-      // Obtener el resumen actualizado para verificar el estado de los límites
-      const summary = budgetService.getBudgetSummary();
+      // Resumen actualizado para verificar los límites. Se calcula en PEN (moneda
+      // base, no requiere tasas): los porcentajes no dependen de la divisa.
+      const summary = budgetService.getBudgetSummary(req.user.id, 'PEN');
 
       // Emitir notificación vía WebSocket si Socket.io está inicializado
-      const io = req.app.get('io');
+      // Solo a los sockets del usuario autenticado (sala user:<id>)
+      const io = req.app.get('io')?.to(userRoom(req.user.id));
       if (io) {
         const { description, amount, type, category } = req.body;
 
@@ -71,7 +84,7 @@ class BudgetController {
    */
   updateTransaction(req, res) {
     try {
-      const updated = budgetService.updateTransaction(req.params.id, req.body);
+      const updated = budgetService.updateTransaction(req.user.id, req.params.id, req.body);
       res.status(200).json(updated);
     } catch (err) {
       res.status(err.status || 400).json({ error: err.message });
@@ -83,7 +96,7 @@ class BudgetController {
    */
   deleteTransaction(req, res) {
     try {
-      const result = budgetService.deleteTransaction(req.params.id);
+      const result = budgetService.deleteTransaction(req.user.id, req.params.id);
       res.status(200).json({ success: true, ...result });
     } catch (err) {
       res.status(err.status || 400).json({ error: err.message });

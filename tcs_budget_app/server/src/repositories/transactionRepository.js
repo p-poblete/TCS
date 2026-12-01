@@ -16,13 +16,25 @@ const mapRow = (row) => ({
 });
 
 class TransactionRepository {
+  importMany(userId, transactions) {
+    // Si falla una conversión o escritura, SQLite revierte todo el lote.
+    return db.transaction(() => transactions.map(data => this.create(userId, data)))();
+  }
+
   /**
-   * Obtiene todas las transacciones ordenadas por fecha descendente.
+   * Asigna al usuario los movimientos creados antes de existir la autenticación.
    */
-  getAll() {
+  claimOrphans(userId) {
+    return db.prepare('UPDATE transactions SET user_id = ? WHERE user_id IS NULL').run(userId).changes;
+  }
+
+  /**
+   * Obtiene las transacciones del usuario ordenadas por fecha descendente.
+   */
+  getAll(userId) {
     try {
-      const stmt = db.prepare('SELECT * FROM transactions ORDER BY date DESC');
-      const rows = stmt.all() || [];
+      const stmt = db.prepare('SELECT * FROM transactions WHERE user_id = ? ORDER BY date DESC');
+      const rows = stmt.all(userId) || [];
       return rows.map(mapRow);
     } catch (error) {
       console.error('Error en TransactionRepository.getAll:', error);
@@ -69,11 +81,11 @@ class TransactionRepository {
   /**
    * Registra una nueva transacción en SQLite.
    */
-  create(data) {
+  create(userId, data) {
     const n = this._normalize(data);
 
     try {
-      const date = new Date().toISOString();
+      const date = data.date || new Date().toISOString();
 
       const stmt = db.prepare(`
         INSERT INTO transactions (
@@ -83,9 +95,10 @@ class TransactionRepository {
           currency, 
           type, 
           category, 
-          date
+          date,
+          user_id
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       `);
 
       const info = stmt.run(
@@ -95,7 +108,8 @@ class TransactionRepository {
         n.currency,
         n.type,
         n.category,
-        date
+        date,
+        userId
       );
 
       return { id: info.lastInsertRowid, ...n, date };
@@ -107,10 +121,10 @@ class TransactionRepository {
 
   /**
    * Actualiza una transacción existente (conserva su fecha original).
-   * Devuelve la transacción actualizada, o null si el id no existe.
+   * Devuelve la transacción actualizada, o null si el id no existe o es de otro usuario.
    * Nota: el monto en PEN se recalcula con la tasa vigente al momento de editar.
    */
-  update(id, data) {
+  update(userId, id, data) {
     const n = this._normalize(data);
 
     try {
@@ -122,7 +136,7 @@ class TransactionRepository {
             currency = ?,
             type = ?,
             category = ?
-        WHERE id = ?
+        WHERE id = ? AND user_id = ?
       `).run(
         n.description,
         n.amount,
@@ -130,7 +144,8 @@ class TransactionRepository {
         n.currency,
         n.type,
         n.category,
-        id
+        id,
+        userId
       );
 
       if (info.changes === 0) return null;
@@ -144,11 +159,11 @@ class TransactionRepository {
   }
 
   /**
-   * Elimina una transacción. Devuelve true si existía y se borró.
+   * Elimina una transacción del usuario. Devuelve true si existía y se borró.
    */
-  delete(id) {
+  delete(userId, id) {
     try {
-      const info = db.prepare('DELETE FROM transactions WHERE id = ?').run(id);
+      const info = db.prepare('DELETE FROM transactions WHERE id = ? AND user_id = ?').run(id, userId);
       return info.changes > 0;
     } catch (error) {
       console.error('Error en TransactionRepository.delete:', error);

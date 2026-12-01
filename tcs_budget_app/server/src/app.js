@@ -3,6 +3,9 @@ const http = require('http'); // Módulo HTTP nativo
 const { Server } = require('socket.io'); // Servidor WebSocket
 const cors = require('cors');
 const budgetController = require('./controllers/budgetController');
+const authController = require('./controllers/authController');
+const authenticate = require('./middlewares/authenticate');
+const authService = require('./services/authService');
 const rates = require('./services/ratesService');
 
 const app = express();
@@ -10,9 +13,10 @@ const app = express();
 // 1. MIDDLEWARES PRINCIPALES (Deben ir al inicio)
 app.use(cors({
   origin: '*',
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS']
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization']
 }));
-app.use(express.json());
+app.use(express.json({ limit: '5mb' }));
 
 // 2. CREAR SERVIDOR HTTP SOBRE EXPRESS
 const server = http.createServer(app);
@@ -29,8 +33,23 @@ const io = new Server(server, {
 app.set('io', io);
 
 // 4. GESTIÓN DE CONEXIONES WEBSOCKET
+// El JWT viaja en el handshake (auth.token). Sin token la conexión se acepta
+// solo para el ticker público; un token inválido se rechaza.
+io.use((socket, next) => {
+  const token = socket.handshake.auth?.token;
+  if (!token) return next();
+  try {
+    socket.data.user = authService.verifyToken(token);
+    return next();
+  } catch (err) {
+    return next(new Error(err.message));
+  }
+});
+
 io.on('connection', (socket) => {
   console.log('⚡ Cliente conectado mediante WebSocket:', socket.id);
+  const ownRoom = socket.data.user ? authService.userRoom(socket.data.user.id) : null;
+  if (ownRoom) socket.join(ownRoom);
 
   // Suscripción de moneda base para el CurrencyTicker
   socket.on('subscribe_currency', (baseCurrency) => {
@@ -40,7 +59,7 @@ io.on('connection', (socket) => {
     if (!rates.SYMBOLS.includes(base)) return;
 
     // Limpiar salas anteriores para no acumular eventos de múltiples divisas
-    const rooms = Array.from(socket.rooms).filter((room) => room !== socket.id);
+    const rooms = Array.from(socket.rooms).filter((room) => room !== socket.id && room !== ownRoom);
     rooms.forEach((room) => socket.leave(room));
 
     socket.join(base);
@@ -65,8 +84,15 @@ io.on('connection', (socket) => {
 rates.startBroadcast(io);
 
 // 6. RUTAS DE LA API REST
-app.get('/api/budget', (req, res) => budgetController.getSummary(req, res));
-app.post('/api/transactions', (req, res) => budgetController.createTransaction(req, res));
+// Autenticación (públicas: registro y login; /me exige token)
+app.post('/api/auth/register', (req, res) => authController.register(req, res));
+app.post('/api/auth/login', (req, res) => authController.login(req, res));
+app.get('/api/auth/me', authenticate, (req, res) => authController.me(req, res));
+
+// Presupuesto y movimientos: requieren "Authorization: Bearer <token>"
+app.get('/api/budget', authenticate, (req, res) => budgetController.getSummary(req, res));
+app.post('/api/transactions/import', authenticate, (req, res) => budgetController.importTransactions(req, res));
+app.post('/api/transactions', authenticate, (req, res) => budgetController.createTransaction(req, res));
 
 // Tasas de cambio con tendencia para una moneda base
 app.get('/api/rates/:base', (req, res) => {
@@ -100,13 +126,13 @@ app.get('/api/health', (req, res) => {
 });
 
 // Actualizar registro
-app.put('/api/transactions/:id', (req, res) => budgetController.updateTransaction(req, res));
+app.put('/api/transactions/:id', authenticate, (req, res) => budgetController.updateTransaction(req, res));
 
 // Borrar registro
-app.delete('/api/transactions/:id', (req, res) => budgetController.deleteTransaction(req, res));
+app.delete('/api/transactions/:id', authenticate, (req, res) => budgetController.deleteTransaction(req, res));
 
 // 7. ENCENDIDO DEL SERVIDOR HTTP
-const PORT = 4000;
+const PORT = Number(process.env.TCS_PORT || 4000);
 server.listen(PORT, () => {
   console.log(`🚀 Servidor Backend + WebSockets corriendo en http://localhost:${PORT}`);
 });

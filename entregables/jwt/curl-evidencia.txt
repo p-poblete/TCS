@@ -1,0 +1,38 @@
+$ curl -X POST /api/auth/register
+{"user":{"id":1,"username":"piero"}}  [HTTP 201]
+
+$ curl -X POST /api/auth/login (contraseña incorrecta)
+{"error":"Usuario o contraseña incorrectos"}  [HTTP 401]
+
+$ curl -X POST /api/auth/login
+{
+    "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VybmFtZSI6InBpZXJvIiwiaWF0IjoxNzk2MDkzNTQwLCJleHAiOjE3OTYwOTcxNDAsImlzcyI6InRjcy1idWRnZXQtYXBwIiwic3ViIjoiMSJ9.TP0-Ka2NpjGa4oSExg311zzpjS8NBtlajrZ-d6BYapc",
+    "tokenType": "Bearer",
+    "expiresAt": "2026-12-01T03:52:20.000Z",
+    "user": {
+        "id": 1,
+        "username": "piero"
+    }
+}
+
+# Payload decodificado del JWT
+{
+  "username": "piero",
+  "iat": 1796093540,
+  "exp": 1796097140,
+  "iss": "tcs-budget-app",
+  "sub": "1"
+}
+
+$ curl /api/budget (sin token)
+{"error":"Se requiere un token Bearer"}  [HTTP 401]
+
+$ curl /api/budget -H "Authorization: Bearer <token alterado>"
+{"error":"Token inválido"}  [HTTP 401]
+
+$ curl /api/auth/me -H "Authorization: Bearer <token>"
+{"user":{"id":1,"username":"piero","createdAt":"2026-12-01T02:52:20.332Z"}}  [HTTP 200]
+
+$ curl /api/budget -H "Authorization: Bearer <token>"
+{"currency": "PEN", "totalIncome": 4985.37, "totalExpenses": 1000, "balance": 3985.37} · 3 movimientos
+  [HTTP 200]

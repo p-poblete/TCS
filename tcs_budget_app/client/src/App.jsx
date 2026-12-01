@@ -5,7 +5,11 @@ import { formatCurrency, formatDateLabel } from './utils/formatters';
 import { validateTransactionForm } from './utils/validators';
 import CurrencyTicker from './components/CurrencyTicker';
 import NotificationToast from './components/NotificationToast';
+import OptionsMenu from './components/OptionsMenu';
 import { TransactionTable } from './components/TransactionTable';
+import Login from './components/Login';
+import { authFetch, clearSession, getSession, LOGOUT_EVENT } from './services/authService';
+import { reconnectSocket } from './services/socketService';
 
 const API_URL = 'http://localhost:4000/api';
 
@@ -17,7 +21,29 @@ const emptyForm = (currency) => ({
   category: 'needs'
 });
 
+const savedLang = () => {
+  try { return localStorage.getItem('app-lang') || 'es'; } catch { return 'es'; }
+};
+
+// Puerta de autenticación: sin token válido se muestra el login
 export default function App() {
+  const [session, setSession] = useState(getSession);
+
+  useEffect(() => {
+    const onLogout = () => setSession(null);
+    window.addEventListener(LOGOUT_EVENT, onLogout);
+    return () => window.removeEventListener(LOGOUT_EVENT, onLogout);
+  }, []);
+
+  // Al iniciar o cerrar sesión, el socket se reconecta con (o sin) el token
+  const token = session?.token;
+  useEffect(() => { reconnectSocket(); }, [token]);
+
+  if (!session) return <Login onLogin={setSession} lang={savedLang()} />;
+  return <Budget user={session.user} onLogout={clearSession} />;
+}
+
+function Budget({ user, onLogout }) {
   const { theme, toggleTheme } = useTheme();
   const { lang, setLang, t } = useLanguage();
 
@@ -46,7 +72,7 @@ export default function App() {
   // CONSULTA RECALCULADA SEGÚN LA MONEDA BASE SELECCIONADA
   const fetchSummary = async () => {
     try {
-      const res = await fetch(`${API_URL}/budget?currency=${tickerBase}`);
+      const res = await authFetch(`${API_URL}/budget?currency=${tickerBase}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Error al obtener resumen');
       setSummary(data);
@@ -99,7 +125,7 @@ export default function App() {
   const handleDelete = async (id) => {
     setError('');
     try {
-      const res = await fetch(`${API_URL}/transactions/${id}`, { method: 'DELETE' });
+      const res = await authFetch(`${API_URL}/transactions/${id}`, { method: 'DELETE' });
       const result = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(result.error || 'Error al eliminar la transacción');
 
@@ -126,7 +152,7 @@ export default function App() {
 
     try {
       // 2. Envío al Backend preservando la moneda nativa (POST = crear, PUT = editar)
-      const res = await fetch(
+      const res = await authFetch(
         isEditing ? `${API_URL}/transactions/${editingId}` : `${API_URL}/transactions`,
         {
           method: isEditing ? 'PUT' : 'POST',
@@ -188,44 +214,15 @@ export default function App() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            {/* SELECTOR DE DIVISA GLOBAL */}
-            <select
-              value={tickerBase}
-              onChange={(e) => {
-                setTickerBase(e.target.value);
-                // Mientras se edita, la divisa del formulario es la original de la transacción
-                if (editingId === null) {
-                  setForm((prev) => ({ ...prev, currency: e.target.value }));
-                }
-              }}
-              className="px-3 py-2 text-sm font-medium rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-200 border border-gray-300 dark:border-gray-600 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
-              title="Moneda base de visualización global"
-            >
-              <option value="USD">USD ($)</option>
-              <option value="PEN">PEN (S/)</option>
-              <option value="EUR">EUR (€)</option>
-              <option value="GBP">GBP (£)</option>
-            </select>
-
-            {/* SELECTOR DE IDIOMA */}
-            <select
-              value={lang}
-              onChange={(e) => setLang(e.target.value)}
-              className="px-3 py-2 text-sm font-medium rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-200 border border-gray-300 dark:border-gray-600 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
-            >
-              <option value="es">🌐 Español (ES)</option>
-              <option value="en">🌐 English (EN)</option>
-            </select>
-
-            {/* MODO OSCURO */}
-            <button
-              onClick={toggleTheme}
-              className="px-4 py-2 text-sm font-medium rounded-lg bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors"
-            >
-              {theme === 'light' ? t('header.darkMode') : t('header.lightMode')}
-            </button>
-          </div>
+          <OptionsMenu
+            lang={lang} setLang={setLang} theme={theme} toggleTheme={toggleTheme}
+            currency={tickerBase} transactions={summary.transactions || []}
+            user={user} onLogout={onLogout}
+            onCurrencyChange={(currency) => {
+              setTickerBase(currency);
+              if (editingId === null) setForm(prev => ({ ...prev, currency }));
+            }}
+          />
         </header>
 
         {error && (

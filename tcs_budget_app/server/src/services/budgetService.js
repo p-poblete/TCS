@@ -46,6 +46,29 @@ class BudgetService {
     };
   }
 
+  importTransactions(userId, rows) {
+    if (!Array.isArray(rows) || rows.length === 0 || rows.length > 10000) {
+      throw httpError('Selecciona entre 1 y 10 000 movimientos por importación.', 400);
+    }
+    const cleaned = rows.map((row, index) => {
+      try {
+        if (!row || typeof row !== 'object' || Array.isArray(row)) throw Error('Movimiento inválido.');
+        const original = row.originalAmount !== undefined && row.originalAmount !== '';
+        const amount = original ? row.originalAmount : row.amount;
+        const currency = original ? (row.originalCurrency || row.currency) : row.currency;
+        if (typeof currency !== 'string' || !currency.trim()) throw Error('La moneda es obligatoria.');
+        if (!['string', 'number'].includes(typeof amount) || !Number.isFinite(Number(amount)) || Number(amount) <= 0) throw Error('El monto debe ser finito y mayor a cero.');
+        const value = this._clean({ ...row, amount: Number(amount), currency: currency.trim() });
+        if (row.date) {
+          if (typeof row.date !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(row.date) || !Number.isFinite(Date.parse(row.date))) throw Error('La fecha debe estar en formato ISO 8601.');
+          value.date = new Date(row.date).toISOString();
+        }
+        return value;
+      } catch (error) { throw httpError(`Movimiento ${index + 1}: ${error.message}`, 400); }
+    });
+    return transactionRepository.importMany(userId, cleaned);
+  }
+
   _parseId(id) {
     const numericId = Number(id);
     if (!Number.isInteger(numericId) || numericId <= 0) {
@@ -58,16 +81,16 @@ class BudgetService {
    * Valida y procesa una nueva transacción registrando su divisa nativa.
    * (El repositorio calcula el monto en PEN con la tasa vigente.)
    */
-  addTransaction(data) {
-    return transactionRepository.create(this._clean(data));
+  addTransaction(userId, data) {
+    return transactionRepository.create(userId, this._clean(data));
   }
 
   /**
    * Actualiza una transacción existente.
    */
-  updateTransaction(id, data) {
+  updateTransaction(userId, id, data) {
     const numericId = this._parseId(id);
-    const updated = transactionRepository.update(numericId, this._clean(data));
+    const updated = transactionRepository.update(userId, numericId, this._clean(data));
     if (!updated) throw httpError('Transacción no encontrada.', 404);
     return updated;
   }
@@ -75,9 +98,9 @@ class BudgetService {
   /**
    * Elimina una transacción existente.
    */
-  deleteTransaction(id) {
+  deleteTransaction(userId, id) {
     const numericId = this._parseId(id);
-    const deleted = transactionRepository.delete(numericId);
+    const deleted = transactionRepository.delete(userId, numericId);
     if (!deleted) throw httpError('Transacción no encontrada.', 404);
     return { id: numericId };
   }
@@ -87,8 +110,8 @@ class BudgetService {
    * a la divisa solicitada por el Ticker / Tablero global (targetCurrency),
    * usando las tasas reales de ratesService (sin tablas fijas).
    */
-  getBudgetSummary(targetCurrency = 'USD') {
-    const rawTransactions = transactionRepository.getAll() || [];
+  getBudgetSummary(userId, targetCurrency = 'USD') {
+    const rawTransactions = transactionRepository.getAll(userId) || [];
     const activeCurrency = (targetCurrency || 'USD').toUpperCase();
 
     if (!rates.SYMBOLS.includes(activeCurrency)) {

@@ -1,0 +1,8 @@
+✔ Registro crea el usuario y rechaza duplicados y datos inválidos (431.255742ms)
+✔ Login devuelve un JWT HS256 firmado con sujeto y expiración (80.754951ms)
+✔ Login con contraseña o usuario incorrectos responde 401 genérico (150.436064ms)
+✔ Las rutas protegidas exigen bearer token (32.682308ms)
+✔ Rechaza tokens alterados, con otro secreto o expirados (13.797508ms)
+ℹ tests 5
+ℹ pass 5
+ℹ fail 0
