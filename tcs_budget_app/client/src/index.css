@@ -1,3 +1,115 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Tokens de docs/direccion-visual.md §3 como canales RGB (oscuro primero). */
+:root {
+  color-scheme: dark;
+  --ch-ground: 15 15 14;
+  --ch-surface: 19 18 17;
+  --ch-raised: 23 22 21;
+  --ch-active: 31 30 28;
+  --ch-box-border: 128 92 36;
+  --ch-border: 44 42 39;
+  --ch-rule: 33 31 29;
+  --ch-grid: 36 35 33;
+  --ch-control: 110 106 98;
+  --ch-text: 235 232 225;
+  --ch-muted: 179 174 164;
+  --ch-faint: 143 138 128;
+  --ch-accent: 242 169 59;
+  --ch-warn: 230 211 90;
+  --ch-ingreso: 63 196 173;
+  --ch-gasto: 255 138 122;
+  --ch-neto: 122 167 245;
+  --ch-cambiario: 228 138 214;
+  --ch-ajuste: 169 163 154;
+  --ch-apertura: 217 212 201;
+  --ch-primary-bg: 235 232 225;
+  --ch-primary-fg: 15 15 14;
+  --ground: rgb(var(--ch-ground));
+  --surface: rgb(var(--ch-surface));
+  --raised: rgb(var(--ch-raised));
+  --active: rgb(var(--ch-active));
+  --box-border: rgb(var(--ch-box-border));
+  --border: rgb(var(--ch-border));
+  --rule: rgb(var(--ch-rule));
+  --grid: rgb(var(--ch-grid));
+  --control: rgb(var(--ch-control));
+  --text: rgb(var(--ch-text));
+  --muted: rgb(var(--ch-muted));
+  --faint: rgb(var(--ch-faint));
+  --accent: rgb(var(--ch-accent));
+  --warn: rgb(var(--ch-warn));
+  --ingreso: rgb(var(--ch-ingreso));
+  --gasto: rgb(var(--ch-gasto));
+  --neto: rgb(var(--ch-neto));
+  --cambiario: rgb(var(--ch-cambiario));
+  --ajuste: rgb(var(--ch-ajuste));
+  --apertura: rgb(var(--ch-apertura));
+  --primary-bg: rgb(var(--ch-primary-bg));
+  --primary-fg: rgb(var(--ch-primary-fg));
+  --shadow: 0 8px 24px rgb(0 0 0 / .35);
+  --glow: rgb(242 169 59 / .35);
+  --mono: "IBM Plex Mono", ui-monospace, "JetBrains Mono", monospace;
+  --sans: "IBM Plex Sans", system-ui, sans-serif;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --ch-ground: 243 238 227;
+  --ch-surface: 248 244 235;
+  --ch-raised: 250 247 240;
+  --ch-active: 233 226 211;
+  --ch-box-border: 193 160 113;
+  --ch-border: 216 207 189;
+  --ch-rule: 230 223 207;
+  --ch-grid: 227 220 205;
+  --ch-control: 138 130 115;
+  --ch-text: 29 27 23;
+  --ch-muted: 87 82 74;
+  --ch-faint: 107 102 92;
+  --ch-accent: 143 83 0;
+  --ch-warn: 122 101 0;
+  --ch-ingreso: 11 117 102;
+  --ch-gasto: 180 65 60;
+  --ch-neto: 47 95 179;
+  --ch-cambiario: 154 58 143;
+  --ch-ajuste: 110 104 94;
+  --ch-apertura: 61 58 52;
+  --ch-primary-bg: 29 27 23;
+  --ch-primary-fg: 250 247 240;
+  --shadow: 0 8px 24px rgb(0 0 0 / .12);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) {
+    color-scheme: light;
+    --ch-ground: 243 238 227;
+    --ch-surface: 248 244 235;
+    --ch-raised: 250 247 240;
+    --ch-active: 233 226 211;
+    --ch-box-border: 193 160 113;
+    --ch-border: 216 207 189;
+    --ch-rule: 230 223 207;
+    --ch-grid: 227 220 205;
+    --ch-control: 138 130 115;
+    --ch-text: 29 27 23;
+    --ch-muted: 87 82 74;
+    --ch-faint: 107 102 92;
+    --ch-accent: 143 83 0;
+    --ch-warn: 122 101 0;
+    --ch-ingreso: 11 117 102;
+    --ch-gasto: 180 65 60;
+    --ch-neto: 47 95 179;
+    --ch-cambiario: 154 58 143;
+    --ch-ajuste: 110 104 94;
+    --ch-apertura: 61 58 52;
+    --ch-primary-bg: 29 27 23;
+    --ch-primary-fg: 250 247 240;
+    --shadow: 0 8px 24px rgb(0 0 0 / .12);
+  }
+}
+@media (prefers-contrast: more) {
+  :root { --ch-border: var(--ch-control); }
+}
+

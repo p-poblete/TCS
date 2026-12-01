@@ -1,5 +1,8 @@
 const transactionRepository = require('../repositories/transactionRepository');
+const userRepository = require('../repositories/userRepository');
+const accountRepository = require('../repositories/accountRepository');
 const rates = require('./ratesService');
+const dates = require('../utils/dates');
 
 const httpError = (message, status) => {
   const err = new Error(message);
@@ -12,7 +15,7 @@ class BudgetService {
    * Valida los datos de una transacción y devuelve el objeto limpio
    * (lo comparten crear y editar).
    */
-  _clean(data) {
+  _clean(data, userId, { defaultDate = true } = {}) {
     if (!data.description || typeof data.description !== 'string' || data.description.trim() === '') {
       throw httpError('La descripción es obligatoria.', 400);
     }
@@ -36,7 +39,19 @@ class BudgetService {
 
     const parsedAmount = parseFloat(data.amount);
 
+    const date = this._resolveDate(userId, data.date, defaultDate);
+
+    // R3: cuenta opcional (sin ella: la Principal de la divisa, al escribir)
+    const rawAccount = data.account_id ?? data.accountId;
+    let accountId;
+    if (rawAccount !== undefined && rawAccount !== null && rawAccount !== '') {
+      accountId = Number(rawAccount);
+      if (!Number.isInteger(accountId) || accountId <= 0) throw httpError('La cuenta indicada no es válida.', 400);
+    }
+
     return {
+      ...(date ? { date } : {}),
+      ...(accountId !== undefined ? { accountId } : {}),
       description: data.description.trim(),
       amount: parsedAmount,
       originalAmount: parsedAmount,
@@ -44,6 +59,64 @@ class BudgetService {
       type: data.type,
       category: data.type === 'expense' ? data.category : 'savings'
     };
+  }
+
+  /**
+   * R6: «YYYY-MM-DD» (día local elegido) se guarda a las 12:00 locales; un ISO 8601
+   * completo se conserva. Sin fecha: hoy a las 12:00 locales (en alta). Una fecha
+   * posterior a hoy (en la zona del usuario) se rechaza con 400 (R3).
+   */
+  _resolveDate(userId, raw, defaultDate) {
+    const tz = userRepository.getTimezone(userId);
+    const today = dates.localDay(new Date(), tz);
+    if (raw === undefined || raw === null || raw === '') {
+      return defaultDate ? dates.noonIso(today, tz) : undefined;
+    }
+    if (typeof raw !== 'string') throw httpError('La fecha debe estar en formato ISO 8601.', 400);
+    let day;
+    let iso;
+    if (dates.isValidDay(raw)) {
+      day = raw;
+      iso = dates.noonIso(raw, tz);
+    } else if (/^\d{4}-\d{2}-\d{2}T/.test(raw) && Number.isFinite(Date.parse(raw))) {
+      day = dates.localDay(new Date(raw), tz);
+      iso = new Date(raw).toISOString();
+    } else {
+      throw httpError('La fecha debe estar en formato ISO 8601.', 400);
+    }
+    if (day > today) throw httpError('La fecha no puede ser posterior a hoy.', 400);
+    return iso;
+  }
+
+  /**
+   * R0: antes de escribir, pide al proveedor las tasas de las fechas del movimiento (o de
+   * todas las filas de una importación) que falten en fx_rates. Nunca lanza ni valida: si
+   * la API cae, la escritura síncrona usa la tasa anterior más cercana (rate_estimated=1).
+   * `existingId` (edición sin fecha) toma la fecha del movimiento guardado.
+   */
+  async prepareRates(userId, input, existingId) {
+    try {
+      const tz = userRepository.getTimezone(userId);
+      const list = Array.isArray(input) ? input : [input];
+      const days = [];
+      for (const item of list) {
+        if (!item || typeof item !== 'object') continue;
+        const currency = String(item.originalCurrency || item.currency || '').toUpperCase();
+        // un movimiento en PEN sobre una cuenta en PEN no necesita tasa (R0)
+        if (currency === 'PEN' && this._accountCurrency(userId, item, existingId) === 'PEN') continue;
+        let iso;
+        try { iso = this._resolveDate(userId, item.date, true); } catch { continue; }
+        if (!item.date && existingId) iso = transactionRepository.dateOf(userId, existingId) || iso;
+        days.push(dates.localDay(new Date(iso), tz));
+      }
+      await rates.ensureDaysBounded(days); // R0: espera acotada; si no llega, se estima con la anterior
+    } catch { /* la escritura valida y estima */ }
+  }
+
+  // Divisa de la cuenta de un movimiento: la indicada, la actual (al editar) o la Principal (PEN si no existe aún).
+  _accountCurrency(userId, item, existingId) {
+    const id = Number(item.account_id ?? item.accountId ?? (existingId ? transactionRepository.accountOf(userId, existingId) : 0));
+    return (Number.isInteger(id) && id > 0 ? accountRepository.get(userId, id)?.currency : null) || 'PEN';
   }
 
   importTransactions(userId, rows) {
@@ -58,12 +131,7 @@ class BudgetService {
         const currency = original ? (row.originalCurrency || row.currency) : row.currency;
         if (typeof currency !== 'string' || !currency.trim()) throw Error('La moneda es obligatoria.');
         if (!['string', 'number'].includes(typeof amount) || !Number.isFinite(Number(amount)) || Number(amount) <= 0) throw Error('El monto debe ser finito y mayor a cero.');
-        const value = this._clean({ ...row, amount: Number(amount), currency: currency.trim() });
-        if (row.date) {
-          if (typeof row.date !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(row.date) || !Number.isFinite(Date.parse(row.date))) throw Error('La fecha debe estar en formato ISO 8601.');
-          value.date = new Date(row.date).toISOString();
-        }
-        return value;
+        return this._clean({ ...row, amount: Number(amount), currency: currency.trim() }, userId);
       } catch (error) { throw httpError(`Movimiento ${index + 1}: ${error.message}`, 400); }
     });
     return transactionRepository.importMany(userId, cleaned);
@@ -82,7 +150,7 @@ class BudgetService {
    * (El repositorio calcula el monto en PEN con la tasa vigente.)
    */
   addTransaction(userId, data) {
-    return transactionRepository.create(userId, this._clean(data));
+    return transactionRepository.create(userId, this._clean(data, userId));
   }
 
   /**
@@ -90,7 +158,7 @@ class BudgetService {
    */
   updateTransaction(userId, id, data) {
     const numericId = this._parseId(id);
-    const updated = transactionRepository.update(userId, numericId, this._clean(data));
+    const updated = transactionRepository.update(userId, numericId, this._clean(data, userId, { defaultDate: false }));
     if (!updated) throw httpError('Transacción no encontrada.', 404);
     return updated;
   }
@@ -102,7 +170,7 @@ class BudgetService {
     const numericId = this._parseId(id);
     const deleted = transactionRepository.delete(userId, numericId);
     if (!deleted) throw httpError('Transacción no encontrada.', 404);
-    return { id: numericId };
+    return { id: numericId, ...(Array.isArray(deleted) ? { reconciliationLost: deleted } : {}) };
   }
 
   /**
@@ -110,23 +178,34 @@ class BudgetService {
    * a la divisa solicitada por el Ticker / Tablero global (targetCurrency),
    * usando las tasas reales de ratesService (sin tablas fijas).
    */
-  getBudgetSummary(userId, targetCurrency = 'USD') {
-    const rawTransactions = transactionRepository.getAll(userId) || [];
-    const activeCurrency = (targetCurrency || 'USD').toUpperCase();
+  getBudgetSummary(userId, targetCurrency, { from, to } = {}) {
+    // R1 (desde 3b): las filas kind≠normal (transferencias y ajustes) no entran en totales ni en el 50/30/20.
+    let rawTransactions = (transactionRepository.getAll(userId) || []).filter((t) => t.kind === 'normal');
+    // Período opcional (días locales inclusivos, parte de fecha del ISO). Sin él: histórico.
+    if (from && to) rawTransactions = rawTransactions.filter((t) => t.date.slice(0, 10) >= from && t.date.slice(0, 10) <= to);
+    // R1: `currency` manda sobre la divisa principal del usuario; sin ella, la principal.
+    let activeCurrency = (targetCurrency || userRepository.getBaseCurrency(userId)).toUpperCase();
 
     if (!rates.SYMBOLS.includes(activeCurrency)) {
       throw new Error(`Moneda no soportada: ${activeCurrency}.`);
     }
 
-    // 1. Mapeo seguro con protección contra campos nulos
-    const transactions = rawTransactions.map((t) => {
-      const originalCurrency = (t.currency || 'USD').toUpperCase();
-      // Soporta tanto snake_case de SQLite (original_amount) como camelCase
-      const originalAmount = parseFloat(t.original_amount ?? t.originalAmount ?? t.amount ?? 0);
+    // R0/R1: cada movimiento aporta su monto en PEN convertido con la tasa PEN→divisa de su
+    // fecha (la anterior o la posterior más cercana si falta). Sin ninguna tasa: solo PEN, con aviso.
+    const requestedCurrency = activeCurrency;
+    let estimated = false;
+    let factors = null;
+    if (activeCurrency !== 'PEN') {
+      factors = rawTransactions.map((t) => rates.rateOn(t.date.slice(0, 10), 'PEN', activeCurrency, 'read'));
+      if (factors.some((f) => !f)) { activeCurrency = 'PEN'; factors = null; estimated = true; }
+      else estimated = factors.some((f) => f.estimated);
+    }
 
-      // Si no hay tasa disponible lanza error: no se muestra un resumen con
-      // montos sin convertir como si fueran correctos.
-      const convertedAmount = rates.convert(originalAmount, originalCurrency, activeCurrency);
+    // 1. Mapeo seguro con protección contra campos nulos
+    const transactions = rawTransactions.map((t, i) => {
+      const originalCurrency = (t.currency || 'USD').toUpperCase();
+      const originalAmount = parseFloat(t.originalAmount ?? t.amount ?? 0);
+      const convertedAmount = factors ? t.amount * factors[i].rate : t.amount;
 
       return {
         id: t.id,
@@ -183,8 +262,15 @@ class BudgetService {
       savings: targets.savings > 0 ? Math.round((spent.savings / targets.savings) * 100) : 0
     };
 
+    // Campos nuevos (opcionales) solo fuera de PEN: en PEN el contrato no cambia.
+    const fxInfo = requestedCurrency === 'PEN' ? {} : {
+      estimated,
+      ...(activeCurrency !== requestedCurrency ? { fxUnavailable: true, requestedCurrency } : {})
+    };
+
     return {
       currency: activeCurrency,
+      ...fxInfo,
       totalIncome: parseFloat(totalIncome.toFixed(2)),
       totalExpenses: parseFloat(totalExpenses.toFixed(2)),
       balance: parseFloat((totalIncome - totalExpenses).toFixed(2)),

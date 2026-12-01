@@ -1,2 +1,7 @@
 .playwright-mcp/
 .taste-skill/
+
+# Base de datos local (se crea al arrancar)
+tcs_budget_app/server/src/database/*.db
+tcs_budget_app/server/src/database/*.db-*
+*.db.*.bak

@@ -32,7 +32,7 @@ before(async () => {
   legacy.prepare(`INSERT INTO transactions (description, amount, original_amount, currency, type, category, date)
     VALUES ('Sueldo previo', 1000, 1000, 'PEN', 'income', 'savings', '2026-11-01T00:00:00.000Z')`).run();
   legacy.close();
-  server = spawn(process.execPath, [path.join(__dirname, '../tcs_budget_app/server/src/app.js')], {
+  server = spawn(process.execPath, ['-r', path.join(__dirname, 'helpers/mock-rates.cjs'), path.join(__dirname, '../tcs_budget_app/server/src/app.js')], {
     env: { ...process.env, TCS_PORT: String(PORT), TCS_DB_PATH: path.join(temp, 'auth.db'), JWT_SECRET: SECRET },
     stdio: 'ignore'
   });

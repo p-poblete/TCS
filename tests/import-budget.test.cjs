@@ -5,7 +5,8 @@ const os=require('node:os');const path=require('node:path');
 const temp=mkdtempSync(path.join(os.tmpdir(),'tcs-import-'));
 process.env.TCS_DB_PATH=path.join(temp,'test.db');
 const rates=require('../tcs_budget_app/server/src/services/ratesService');
-rates.convert=(amount,from,to)=>{if(from==='EUR')throw Error('Conversión no disponible');return Number(amount)*(from===to?1:from==='USD'?3.5:1/3.5);};
+const db0=require('../tcs_budget_app/server/src/database/db');
+for(const[q,r]of Object.entries({USD:1,PEN:3.5}))db0.prepare("INSERT INTO fx_rates VALUES('2025-12-01','USD',?,?)").run(q,r); // tasa simulada (sin EUR)
 const service=require('../tcs_budget_app/server/src/services/budgetService');
 const repo=require('../tcs_budget_app/server/src/repositories/transactionRepository');
 const db=require('../tcs_budget_app/server/src/database/db');

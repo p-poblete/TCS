@@ -1,3 +1,5 @@
+import { isValidDay, localDay } from './period';
+
 /**
  * Expresiones Regulares para validación de entrada
  */
@@ -25,8 +27,37 @@ export const validateTransactionForm = (formData) => {
     errors.amount = 'form.invalidAmount';
   }
 
+  // Fecha del movimiento (YYYY-MM-DD, día local): válida y no posterior a hoy
+  if (formData.date !== undefined) {
+    if (!isValidDay(formData.date)) errors.date = 'form.invalidDate';
+    else if (formData.date > localDay()) errors.date = 'form.futureDate';
+  }
+
   return {
     isValid: Object.keys(errors).length === 0,
     errors
   };
+};
+
+/**
+ * Valida el formulario de cuentas (nombre, saldo inicial y fecha de apertura).
+ * @returns {object} { isValid, errors: { name?, opening_balance?, opening_date? } } con claves i18n
+ */
+export const validateAccountForm = (form) => {
+  const errors = {};
+  const name = String(form.name || '').trim();
+  if (!name || name.length > 60) errors.name = 'accounts.errName';
+  if (!/^-?\d+(\.\d{1,2})?$/.test(String(form.opening_balance).trim())) errors.opening_balance = 'accounts.errBalance';
+  if (!isValidDay(form.opening_date) || form.opening_date > localDay()) errors.opening_date = 'accounts.errDate';
+  return { isValid: Object.keys(errors).length === 0, errors };
+};
+
+// R5: formulario de conciliación. `account` aporta los límites (apertura y conciliación vigente); el servidor decide.
+export const validateReconcileForm = (form, account) => {
+  const errors = {};
+  if (!/^-?\d+(\.\d{1,2})?$/.test(String(form.balance ?? '').trim())) errors.balance = 'reconcile.errBalance';
+  if (!isValidDay(form.date) || form.date > localDay() || form.date < account.opening_date || (account.reconciled_at && form.date < account.reconciled_at)) {
+    errors.date = 'reconcile.errDate';
+  }
+  return { isValid: Object.keys(errors).length === 0, errors };
 };

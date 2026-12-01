@@ -41,33 +41,34 @@ export default function OptionsMenu({ lang, setLang, theme, toggleTheme, currenc
     trigger.current?.focus();
   };
 
-  const action = 'block w-full text-left px-3 py-2 min-h-11 rounded-md text-sm hover:bg-gray-100 dark:hover:bg-gray-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500';
-  const select = 'min-h-11 w-32 px-2 py-2 rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-sm';
+  const action = 'block w-full text-left px-3 py-2 min-h-11 rounded-md text-sm hover:bg-active focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent';
+  const select = 'min-h-11 w-32 px-2 py-2 rounded-md border border-control bg-raised text-sm';
 
   return (
     <div ref={container} className="relative self-end sm:self-auto">
       <button ref={trigger} type="button" onClick={() => setOpen(value => !value)}
         aria-expanded={open} aria-controls="budget-options"
-        className="flex items-center gap-3 min-h-11 px-4 py-2 text-sm font-medium rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500">
+        className="flex items-center gap-3 min-h-11 px-4 py-2 text-sm font-medium rounded-lg border border-control bg-raised hover:bg-active focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
         {en ? 'Options' : 'Opciones'}
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d={open ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'} /></svg>
       </button>
       {open && (
         <div id="budget-options" role="group" aria-label={en ? 'Budget options' : 'Opciones del presupuesto'}
-          className="absolute right-0 top-full mt-2 z-50 w-72 max-w-[calc(100vw-2rem)] rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-2 shadow-lg text-gray-800 dark:text-gray-100">
+          className="absolute right-0 top-full mt-2 z-50 w-72 max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-raised p-2 shadow-lg text-text">
           {user && (
-            <p className="px-3 pt-1 pb-2 text-xs text-gray-500 dark:text-gray-400">
-              {en ? 'Signed in as' : 'Sesión de'} <strong className="text-gray-800 dark:text-gray-100">{user.username}</strong>
+            <p className="px-3 pt-1 pb-2 text-xs text-muted">
+              {en ? 'Signed in as' : 'Sesión de'} <strong className="text-text">{user.username}</strong>
             </p>
           )}
           <button type="button" onClick={exportCSV} className={action}>{en ? 'Export CSV' : 'Exportar CSV'}</button>
           <a href="/visor-csv/index.html" className={action}>{en ? 'Import file' : 'Importar archivo'}</a>
           <a href="/paises/index.html" className={action}>{en ? 'Countries by region' : 'Países por región'}</a>
-          <div className="border-t border-gray-200 dark:border-gray-700 my-2" />
+          <div className="border-t border-border my-2" />
           <label className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
-            {en ? 'Currency' : 'Divisa'}
+            {en ? 'Main currency' : 'Divisa principal'}
             <select value={currency} onChange={event => onCurrencyChange(event.target.value)} className={select}>
-              <option value="USD">USD ($)</option><option value="PEN">PEN (S/)</option><option value="EUR">EUR (€)</option><option value="GBP">GBP (£)</option>
+              <option value="PEN">PEN (S/)</option><option value="USD">USD ($)</option><option value="EUR">EUR (€)</option><option value="GBP">GBP (£)</option>
+              <option value="JPY">JPY (¥)</option><option value="CAD">CAD ($)</option><option value="BRL">BRL (R$)</option><option value="MXN">MXN ($)</option>
             </select>
           </label>
           <label className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
@@ -78,14 +79,14 @@ export default function OptionsMenu({ lang, setLang, theme, toggleTheme, currenc
           </label>
           <div className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
             <span>{en ? 'Theme' : 'Tema'}</span>
-            <button type="button" onClick={toggleTheme} aria-pressed={theme === 'dark'} className="min-h-11 w-32 px-2 py-2 rounded-md border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700">
+            <button type="button" onClick={toggleTheme} aria-pressed={theme === 'dark'} className="min-h-11 w-32 px-2 py-2 rounded-md border border-control hover:bg-active">
               {theme === 'dark' ? (en ? 'Dark' : 'Oscuro') : (en ? 'Light' : 'Claro')}
             </button>
           </div>
           {onLogout && (
             <>
-              <div className="border-t border-gray-200 dark:border-gray-700 my-2" />
-              <button type="button" onClick={onLogout} className={`${action} text-red-700 dark:text-red-300`}>{en ? 'Sign out' : 'Cerrar sesión'}</button>
+              <div className="border-t border-border my-2" />
+              <button type="button" onClick={onLogout} className={`${action} text-gasto`}>{en ? 'Sign out' : 'Cerrar sesión'}</button>
             </>
           )}
         </div>

@@ -5,17 +5,23 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Gestor de Presupuesto</title>
 
-    <!-- CDN de Tailwind -->
-    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
 
-    <!-- Configuración para forzar modo oscuro POR CLASE únicamente -->
+    <!-- Tema antes del primer pintado: preferencia guardada o la del sistema -->
     <script>
-      tailwind.config = {
-        darkMode: 'class',
-      }
+      (function () {
+        var theme = null;
+        try { theme = localStorage.getItem('app-theme'); } catch (e) {}
+        if (theme !== 'dark' && theme !== 'light') {
+          theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        }
+        document.documentElement.setAttribute('data-theme', theme);
+      })();
     </script>
   </head>
-  <body class="m-0 p-0 bg-white dark:bg-gray-900 transition-colors duration-200">
+  <body>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

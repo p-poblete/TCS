@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
+import { formatMoney } from '../utils/formatters';
 
 const MENU_W = 128;
-const MENU_H = 84;
+const MENU_H = 76;
 
 export const TransactionTable = ({
   transactions = [],
@@ -9,6 +10,7 @@ export const TransactionTable = ({
   onDelete,
   activeCurrency = 'USD',
   t, // función de traducción opcional (la de useLanguage)
+  locale = 'es-PE',
   formatDate // función opcional (isoDate) => string
 }) => {
   // { id, top, left } -> el menú usa position: fixed para que el contenedor
@@ -59,9 +61,7 @@ export const TransactionTable = ({
   const handleDelete = (id) => {
     closeMenu();
     if (!onDelete) return;
-    if (window.confirm(tr('table.confirmDelete', '¿Seguro que deseas eliminar esta transacción?'))) {
-      onDelete(id);
-    }
+    onDelete(id);
   };
 
   const categoryLabel = (category) => {
@@ -77,23 +77,24 @@ export const TransactionTable = ({
 
   return (
     <>
-      <div className="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700 shadow-sm">
-        <table className="w-full text-sm text-left text-gray-600 dark:text-gray-300">
-          <thead className="text-xs font-semibold text-gray-700 uppercase bg-gray-100 dark:bg-gray-800 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700">
+      <div className="vtable">
+        <table className="dt">
+          <caption className="sr">{tr('history.title', 'Historial')}</caption>
+          <thead>
             <tr>
-              <th className="px-4 py-3">{tr('history.thDesc', 'Descripción')}</th>
-              <th className="px-4 py-3">{tr('table.thTypeCat', 'Tipo / Cat.')}</th>
-              <th className="px-4 py-3 text-right">{tr('table.thOriginal', 'Monto Original')}</th>
-              <th className="px-4 py-3 text-right">
-                {tr('table.thConverted', 'Monto Convertido')} ({activeCurrency})
+              <th scope="col">{tr('history.thDesc', 'Descripción')}</th>
+              <th scope="col">{tr('table.thTypeCat', 'Tipo / Cat.')}</th>
+              <th scope="col" className="r">{tr('table.thOriginal', 'Monto original')}</th>
+              <th scope="col" className="r">
+                {tr('table.thConverted', 'Monto convertido')} ({activeCurrency})
               </th>
-              <th className="px-4 py-3 text-center w-12">{tr('table.thActions', 'Acciones')}</th>
+              <th scope="col" className="r"><span className="sr">{tr('table.thActions', 'Acciones')}</span></th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
+          <tbody>
             {transactions.length === 0 ? (
               <tr>
-                <td colSpan="5" className="px-4 py-8 text-center text-gray-400">
+                <td colSpan="5" className="muted" style={{ textAlign: 'center', padding: '24px 8px' }}>
                   {tr('history.empty', 'No hay transacciones registradas.')}
                 </td>
               </tr>
@@ -101,59 +102,43 @@ export const TransactionTable = ({
               transactions.map((tx) => {
                 const originalAmount = Number(tx.originalAmount ?? tx.amount ?? 0);
                 const convertedAmount = Number(tx.amount ?? 0);
+                const optionsLabel = tr('table.options', 'Opciones').replace('{{name}}', tx.description);
 
                 return (
-                  <tr key={tx.id} className="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors">
-                    {/* Descripción y fecha */}
-                    <td className="px-4 py-3">
-                      <div className="font-medium text-gray-900 dark:text-gray-100">{tx.description}</div>
-                      <div className="text-xs text-gray-400">{renderDate(tx.date)}</div>
+                  <tr key={tx.id}>
+                    <td>
+                      <div style={{ fontWeight: 500 }}>{tx.description}</div>
+                      <div className="faint" style={{ fontSize: 12, lineHeight: '16px' }}>{renderDate(tx.date)}</div>
                     </td>
 
-                    {/* Tipo / Categoría */}
-                    <td className="px-4 py-3">
-                      <span
-                        className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
-                          tx.type === 'income'
-                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400'
-                            : 'bg-rose-100 text-rose-800 dark:bg-rose-900/30 dark:text-rose-400'
-                        }`}
-                      >
+                    <td>
+                      <span className={`chip ${tx.type === 'income' ? 'in' : 'out'}`}>
+                        {tx.type === 'income' ? '▲ ' : '▼ '}
                         {tx.type === 'income' ? tr('form.typeIncome', 'Ingreso') : categoryLabel(tx.category)}
                       </span>
                     </td>
 
-                    {/* Valor original con divisa nativa */}
-                    <td className="px-4 py-3 text-right font-mono font-medium text-gray-700 dark:text-gray-300">
-                      {originalAmount.toFixed(2)}{' '}
-                      <span className="text-xs text-gray-400 font-semibold">
-                        {tx.originalCurrency || tx.currency}
-                      </span>
+                    <td className="r">
+                      {formatMoney(originalAmount, tx.originalCurrency || tx.currency || activeCurrency, locale)}
                     </td>
 
-                    {/* Monto recalculado a la moneda activa del tablero */}
-                    <td
-                      className={`px-4 py-3 text-right font-mono font-semibold ${
-                        tx.type === 'income'
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-rose-600 dark:text-rose-400'
-                      }`}
-                    >
-                      {tx.type === 'income' ? '+' : '-'}
-                      {convertedAmount.toFixed(2)} {activeCurrency}
+                    <td className={`r ${tx.type === 'income' ? 'good' : 'bad'}`} style={{ fontWeight: 500 }}>
+                      {tx.type === 'income' ? '+' : '\u2212'}
+                      {formatMoney(convertedAmount, activeCurrency, locale)}
                     </td>
 
-                    {/* Menú de 3 puntos */}
-                    <td className="px-4 py-3 text-center">
+                    <td className="r">
                       <button
                         type="button"
                         onClick={(e) => toggleMenu(tx.id, e)}
-                        className="p-1.5 rounded-md hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-500 transition-colors"
-                        title={tr('table.options', 'Opciones')}
-                        aria-label={tr('table.options', 'Opciones')}
+                        className="rowbtn"
+                        title={optionsLabel}
+                        aria-label={optionsLabel}
+                        aria-haspopup="menu"
+                        aria-expanded={openMenu?.id === tx.id}
                       >
-                        <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
-                          <path d="M10 6a2 2 0 110-4 2 2 0 010 4zM10 12a2 2 0 110-4 2 2 0 010 4zM10 18a2 2 0 110-4 2 2 0 010 4z" />
+                        <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M5 12h.01M12 12h.01M19 12h.01" />
                         </svg>
                       </button>
                     </td>
@@ -171,38 +156,15 @@ export const TransactionTable = ({
           <div className="fixed inset-0 z-10" onClick={closeMenu} />
 
           <div
-            className="fixed z-20 bg-white dark:bg-gray-800 rounded-md shadow-lg border border-gray-200 dark:border-gray-700 py-1 text-left text-xs"
+            role="menu"
+            className="menu fixed z-20"
             style={{ top: openMenu.top, left: openMenu.left, width: MENU_W }}
+            onKeyDown={(e) => e.key === 'Escape' && closeMenu()}
           >
-            <button
-              type="button"
-              onClick={() => handleEdit(menuTransaction)}
-              className="w-full text-left px-4 py-2 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2 text-gray-700 dark:text-gray-200"
-            >
-              <svg className="w-3.5 h-3.5 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2"
-                  d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
-                />
-              </svg>
+            <button type="button" role="menuitem" autoFocus onClick={() => handleEdit(menuTransaction)}>
               {tr('table.edit', 'Editar')}
             </button>
-
-            <button
-              type="button"
-              onClick={() => handleDelete(menuTransaction.id)}
-              className="w-full text-left px-4 py-2 hover:bg-rose-50 dark:hover:bg-rose-900/20 text-rose-600 dark:text-rose-400 flex items-center gap-2"
-            >
-              <svg className="w-3.5 h-3.5 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2"
-                  d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                />
-              </svg>
+            <button type="button" role="menuitem" className="bad" onClick={() => handleDelete(menuTransaction.id)}>
               {tr('table.delete', 'Eliminar')}
             </button>
           </div>

@@ -3,16 +3,19 @@ import { socket } from '../services/socketService';
 import { fetchExchangeRatesWithTrend } from '../services/currencyService';
 
 const TREND_STYLES = {
-  up: { arrow: '▲', color: 'text-emerald-400', label: 'Subió' },
-  down: { arrow: '▼', color: 'text-rose-400', label: 'Bajó' },
-  flat: { arrow: '▬', color: 'text-gray-400', label: 'Sin cambio' }
+  up: { arrow: '▲', cls: 'up', label: 'Subió' },
+  down: { arrow: '▼', cls: 'dn', label: 'Bajó' },
+  flat: { arrow: '▬', cls: 'fl', label: 'Sin cambio' }
 };
 
-export default function CurrencyTicker({ baseCurrency = 'USD' }) {
+export default function CurrencyTicker({ baseCurrency = 'USD', lang = 'es' }) {
+  const en = lang === 'en';
   const [rates, setRates] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [lastUpdate, setLastUpdate] = useState('');
+  const [connected, setConnected] = useState(socket.connected);
+  const [paused, setPaused] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -42,87 +45,79 @@ export default function CurrencyTicker({ baseCurrency = 'USD' }) {
       }
     };
 
+    const onConnect = () => { setConnected(true); subscribe(); };
+    const onDisconnect = () => setConnected(false);
+
     loadInitial();
+    setConnected(socket.connected);
     subscribe();
 
-    socket.on('connect', subscribe);
+    socket.on('connect', onConnect);
+    socket.on('disconnect', onDisconnect);
     socket.on('currency_update', handleCurrencyUpdate);
 
     return () => {
       cancelled = true;
-      socket.off('connect', subscribe);
+      socket.off('connect', onConnect);
+      socket.off('disconnect', onDisconnect);
       socket.off('currency_update', handleCurrencyUpdate);
     };
   }, [baseCurrency]);
 
   if (loading) {
     return (
-      <div className="w-full bg-gray-900 text-gray-400 border-b border-gray-800 py-2 px-4 text-xs font-mono text-center">
-        Conectando canal WebSockets ({baseCurrency})...
+      <div className="ticker ticker-msg" role="status">
+        {en ? 'Connecting rates channel' : 'Conectando canal WebSockets'} ({baseCurrency})...
       </div>
     );
   }
 
   if (rates.length === 0) {
     return (
-      <div className="w-full bg-gray-900 text-rose-400 border-b border-gray-800 py-2 px-4 text-xs font-mono text-center">
-        Tasas de cambio no disponibles{error ? `: ${error}` : ''}
+      <div className="ticker ticker-msg bad" role="status">
+        {en ? 'Exchange rates unavailable' : 'Tasas de cambio no disponibles'}{error ? `: ${error}` : ''}
       </div>
     );
   }
 
-  const repeatedRates = [...rates, ...rates, ...rates, ...rates];
+  const pairs = rates.map((item, index) => {
+    const style = TREND_STYLES[item.trend] || TREND_STYLES.flat;
+    const tooltip = item.change
+      ? `${style.label} ${item.change} respecto al último cambio`
+      : style.label;
+    return (
+      <span key={`${item.symbol}-${index}`} className="pair" title={tooltip}>
+        <span className="pc">{baseCurrency}/{item.symbol}</span>
+        <span className="pv">{item.rate}</span>
+        <span className={`pd ${style.cls}`}>
+          {style.arrow}{item.change ? ` ${item.change}` : ''}
+        </span>
+      </span>
+    );
+  });
 
   return (
-    <div className="w-full bg-gray-900 text-gray-200 border-b border-gray-800 py-2 overflow-hidden whitespace-nowrap shadow-sm text-xs font-mono select-none flex items-center">
-      <style>{`
-        @keyframes marqueeSeamless {
-          0% { transform: translateX(0); }
-          100% { transform: translateX(-50%); }
-        }
-        .animate-marquee-seamless {
-          display: flex;
-          width: max-content;
-          animation: marqueeSeamless 30s linear infinite;
-        }
-        .animate-marquee-seamless:hover {
-          animation-play-state: paused;
-        }
-      `}</style>
+    <div className={`ticker${paused ? ' paused' : ''}`}>
+      <span className={`live${connected ? '' : ' off'}`} title={lastUpdate || undefined}>
+        <span className="dot" aria-hidden="true" />
+        <span className="lt">{connected ? (en ? 'live' : 'en vivo') : (en ? 'offline' : 'sin conexión')}</span>
+      </span>
 
-      <div className="animate-marquee-seamless">
-        {repeatedRates.map((item, index) => {
-          const style = TREND_STYLES[item.trend] || TREND_STYLES.flat;
-          const tooltip = item.change
-            ? `${style.label} ${item.change} respecto al último cambio`
-            : style.label;
-
-          return (
-            <div
-              key={`${item.symbol}-${index}`}
-              className="flex items-center shrink-0"
-              title={tooltip}
-            >
-              <span className="mx-3 text-gray-500 font-bold">/</span>
-              <span className={`font-semibold tracking-tight ${item.trend === 'flat' ? 'text-gray-100' : style.color}`}>
-                {baseCurrency}/{item.symbol} = {item.rate}
-              </span>
-
-              <span className={`ml-1.5 font-bold ${style.color}`}>{style.arrow}</span>
-
-              {item.change && (
-                <span className={`ml-1 text-[10px] ${style.color}`}>{item.change}</span>
-              )}
-            </div>
-          );
-        })}
+      {/* La cinta se duplica solo para el bucle continuo; el duplicado se oculta a lectores */}
+      <div className="tk-view">
+        <div className="tk-track">
+          <div className="tk-set">{pairs}</div>
+          <div className="tk-set" aria-hidden="true">{pairs}</div>
+        </div>
       </div>
 
-      {lastUpdate && (
-        <span className="ml-auto mr-4 hidden md:inline-block text-[10px] text-emerald-400 font-bold bg-gray-800 px-2 py-0.5 rounded border border-emerald-500/30 shrink-0">
-          ● LIVE {lastUpdate}
-        </span>
-      )}
+      <button type="button" className="tk-btn" aria-pressed={paused}
+        aria-label={paused ? (en ? 'Resume rates' : 'Reanudar cotizaciones') : (en ? 'Pause rates' : 'Pausar cotizaciones')}
+        onClick={() => setPaused((v) => !v)}>
+        <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
+          <path d={paused ? 'M8 5v14l11-7z' : 'M9 5v14M15 5v14'} />
+        </svg>
+      </button>
     </div>
   );
 }

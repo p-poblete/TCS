@@ -1,25 +1,25 @@
 import { useState, useEffect } from 'react';
 
+const systemTheme = () =>
+  typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+
+const initialTheme = () => {
+  try {
+    const stored = localStorage.getItem('app-theme');
+    if (stored === 'dark' || stored === 'light') return stored;
+  } catch { /* sin almacenamiento: se usa el tema del sistema */ }
+  return systemTheme();
+};
+
 export const useTheme = () => {
-  const [theme, setTheme] = useState(() => {
-    return localStorage.getItem('app-theme') || 'light';
-  });
+  const [theme, setTheme] = useState(initialTheme);
 
   useEffect(() => {
-    const root = document.documentElement;
-
-    if (theme === 'dark') {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
-
-    localStorage.setItem('app-theme', theme);
+    document.documentElement.setAttribute('data-theme', theme);
+    try { localStorage.setItem('app-theme', theme); } catch { /* ignorado */ }
   }, [theme]);
 
-  const toggleTheme = () => {
-    setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
-  };
+  const toggleTheme = () => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
 
   return { theme, toggleTheme };
 };

@@ -1,8 +1,12 @@
 const Database = require('better-sqlite3');
 const path = require('path');
+const fs = require('fs');
+const { normalizeDates, addRateColumns, addAccounts } = require('./migrations');
 
 // Crea o abre la base de datos en un archivo local
-const db = new Database(process.env.TCS_DB_PATH || path.join(__dirname, 'budget.db'));
+const dbPath = process.env.TCS_DB_PATH || path.join(__dirname, 'budget.db');
+fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+const db = new Database(dbPath);
 
 // Inicializa la tabla de transacciones
 db.exec(`
@@ -35,5 +39,39 @@ if (!hasUserId) {
   db.exec('ALTER TABLE transactions ADD COLUMN user_id INTEGER REFERENCES users(id)');
 }
 db.exec('CREATE INDEX IF NOT EXISTS idx_transactions_user ON transactions (user_id, date)');
+
+// Corte 2: zona horaria del usuario (R6) con valor por defecto.
+const hasTimezone = db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'timezone');
+if (!hasTimezone) {
+  db.exec("ALTER TABLE users ADD COLUMN timezone TEXT NOT NULL DEFAULT 'America/Lima'");
+}
+
+// Corte 2: normalización de fechas (R6), una sola vez (user_version 2) y con copia
+// de seguridad previa del archivo cuando hay movimientos.
+if (db.pragma('user_version', { simple: true }) < 2) {
+  const { n } = db.prepare('SELECT COUNT(*) AS n FROM transactions').get();
+  if (n > 0) fs.copyFileSync(dbPath, `${dbPath}.pre-corte2.bak`);
+  normalizeDates(db);
+  db.pragma('user_version = 2');
+}
+
+// Corte 3a: tasas históricas y divisa principal (user_version 3).
+if (db.pragma('user_version', { simple: true }) < 3) {
+  db.transaction(() => {
+    addRateColumns(db);
+    db.pragma('user_version = 3');
+  })();
+}
+
+// Corte 3b: cuentas y migración de movimientos a «Principal <DIVISA>» (user_version 4),
+// con copia de seguridad previa del archivo cuando hay movimientos.
+if (db.pragma('user_version', { simple: true }) < 4) {
+  const { n } = db.prepare('SELECT COUNT(*) AS n FROM transactions').get();
+  if (n > 0) fs.copyFileSync(dbPath, `${dbPath}.pre-corte3b.bak`);
+  db.transaction(() => {
+    addAccounts(db);
+    db.pragma('user_version = 4');
+  })();
+}
 
 module.exports = db;

@@ -3,7 +3,10 @@ const http = require('http'); // Módulo HTTP nativo
 const { Server } = require('socket.io'); // Servidor WebSocket
 const cors = require('cors');
 const budgetController = require('./controllers/budgetController');
+const analyticsController = require('./controllers/analyticsController');
 const authController = require('./controllers/authController');
+const preferencesController = require('./controllers/preferencesController');
+const accountController = require('./controllers/accountController');
 const authenticate = require('./middlewares/authenticate');
 const authService = require('./services/authService');
 const rates = require('./services/ratesService');
@@ -49,7 +52,10 @@ io.use((socket, next) => {
 io.on('connection', (socket) => {
   console.log('⚡ Cliente conectado mediante WebSocket:', socket.id);
   const ownRoom = socket.data.user ? authService.userRoom(socket.data.user.id) : null;
-  if (ownRoom) socket.join(ownRoom);
+  if (ownRoom) {
+    socket.join(ownRoom);
+    rates.retryEstimated(socket.data.user.id).catch(() => {}); // R0: al reconectar
+  }
 
   // Suscripción de moneda base para el CurrencyTicker
   socket.on('subscribe_currency', (baseCurrency) => {
@@ -89,10 +95,25 @@ app.post('/api/auth/register', (req, res) => authController.register(req, res));
 app.post('/api/auth/login', (req, res) => authController.login(req, res));
 app.get('/api/auth/me', authenticate, (req, res) => authController.me(req, res));
 
+// Preferencias del usuario (divisa principal, zona horaria)
+app.get('/api/me/preferences', authenticate, (req, res) => preferencesController.get(req, res));
+app.put('/api/me/preferences', authenticate, (req, res) => preferencesController.update(req, res));
+
 // Presupuesto y movimientos: requieren "Authorization: Bearer <token>"
 app.get('/api/budget', authenticate, (req, res) => budgetController.getSummary(req, res));
+app.get('/api/analytics/balances', authenticate, (req, res) => analyticsController.getBalances(req, res));
+app.get('/api/dashboard', authenticate, (req, res) => analyticsController.getDashboard(req, res));
 app.post('/api/transactions/import', authenticate, (req, res) => budgetController.importTransactions(req, res));
 app.post('/api/transactions', authenticate, (req, res) => budgetController.createTransaction(req, res));
+
+// Cuentas (R2): CRUD básico, archivar y desarchivar
+app.get('/api/accounts', authenticate, (req, res) => accountController.list(req, res));
+app.post('/api/accounts', authenticate, (req, res) => accountController.create(req, res));
+app.put('/api/accounts/:id', authenticate, (req, res) => accountController.update(req, res));
+app.get('/api/accounts/:id/balance', authenticate, (req, res) => accountController.balanceOn(req, res));
+app.post('/api/accounts/:id/reconcile', authenticate, (req, res) => accountController.reconcile(req, res));
+app.post('/api/accounts/:id/archive', authenticate, (req, res) => accountController.archive(req, res));
+app.post('/api/accounts/:id/unarchive', authenticate, (req, res) => accountController.unarchive(req, res));
 
 // Tasas de cambio con tendencia para una moneda base
 app.get('/api/rates/:base', (req, res) => {
