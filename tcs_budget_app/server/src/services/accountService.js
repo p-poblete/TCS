@@ -1,8 +1,10 @@
 // Cuentas (R2, S9): CRUD básico, archivar y desarchivar. El saldo siempre va en la divisa de la cuenta.
 const accountRepository = require('../repositories/accountRepository');
 const userRepository = require('../repositories/userRepository');
+const alertRepository = require('../repositories/alertRepository');
 const rates = require('./ratesService');
 const dates = require('../utils/dates');
+const goalRepository = require('../repositories/goalRepository');
 
 const KINDS = ['cash', 'bank', 'credit', 'savings'];
 const httpError = (message, status, field) => Object.assign(new Error(message), { status, ...(field ? { field } : {}) });
@@ -108,6 +110,7 @@ class AccountService {
     const toPen = rates.rateOn(day, account.currency, 'PEN', 'write');
     if (!toPen) throw httpError('No hay tipo de cambio disponible', 503);
     const { adjustment, difference } = accountRepository.reconcile(userId, account.id, { day, iso: dates.noonIso(day, tz), balance, toPen });
+    alertRepository.resolveUnreconciled(userId, account.id); // R5: la cuenta ya está al día
     const updated = accountRepository.get(userId, account.id);
     return { account: { ...updated, balance: accountRepository.balanceOf(updated) }, adjustment, difference };
   }
@@ -123,6 +126,7 @@ class AccountService {
   archive(userId, id) {
     const account = this._owned(userId, id);
     if (accountRepository.balanceOf(account) !== 0) throw httpError('Solo se puede archivar una cuenta con saldo 0.', 400);
+    if (goalRepository.countOn(account.id) > 0) throw httpError('Elimina o mueve las metas de la cuenta antes de archivarla.', 400);
     const updated = accountRepository.update(userId, account.id, { archived: 1 });
     return { ...updated, balance: 0 };
   }

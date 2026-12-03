@@ -3,7 +3,7 @@ import { Icon } from '../icons';
 
 // Bloque titulado (direccion-visual §5.3). Si recibe `table`, ofrece «ver como tabla»:
 // `table` = { columns: [{ key, label, align }], rows: [{ key, ...celdas }], caption }.
-export function Box({ title, meta, actions, table, labels, children, className = '' }) {
+export function Box({ title, meta, actions, toolbar, table, labels, children, className = '' }) {
   const id = useId();
   const [asTable, setAsTable] = useState(false);
   const toggleLabel = asTable ? labels?.viewChart : labels?.viewTable;
@@ -27,6 +27,7 @@ export function Box({ title, meta, actions, table, labels, children, className =
         )}
       </header>
       <div className="bd">
+        {toolbar && <div className="tb">{toolbar}</div>}
         {table && asTable ? <DataTable {...table} /> : children}
       </div>
     </section>

@@ -5,10 +5,14 @@ const SECTIONS = [
   { path: '/', key: 'summary', icon: 'summary' },
   { path: '/movimientos', key: 'movements', icon: 'movements' },
   { path: '/cuentas', key: 'accounts', icon: 'accounts' },
+  { path: '/presupuesto', key: 'budget', icon: 'budget' },
+  { path: '/calendario', key: 'calendar', icon: 'calendar' },
+  { path: '/metas', key: 'goals', icon: 'goal' },
+  { path: '/informes', key: 'reports', icon: 'reports' },
   { path: '/herramientas', key: 'tools', icon: 'tools' }
 ];
 // Destinos de la barra inferior; el resto (y los ajustes) van en «Más»
-const PRIMARY = ['/', '/movimientos', '/cuentas'];
+const PRIMARY = ['/', '/movimientos', '/cuentas', '/presupuesto'];
 
 const readCollapsed = () => {
   try { return localStorage.getItem('app-nav-collapsed') === '1'; } catch { return false; }

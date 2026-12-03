@@ -1,4 +1,5 @@
 const preferencesService = require('../services/preferencesService');
+const alertService = require('../services/alertService');
 
 const fail = (res, error) => {
   const body = { error: error.status ? error.message : 'Error interno' };
@@ -14,7 +15,11 @@ class PreferencesController {
 
   // PUT /api/me/preferences
   async update(req, res) {
-    try { return res.status(200).json(await preferencesService.update(req.user.id, req.body)); } catch (e) { return fail(res, e); }
+    try {
+      const prefs = await preferencesService.update(req.user.id, req.body);
+      alertService.evaluateInBackground(req.user.id, { io: req.app.get('io') }); // R7: el ingreso planificado fija el objetivo de ahorro
+      return res.status(200).json(prefs);
+    } catch (e) { return fail(res, e); }
   }
 }
 

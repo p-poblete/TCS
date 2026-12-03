@@ -28,6 +28,29 @@ class PreferencesService {
       if (typeof body.timezone !== 'string' || !dates.isValidTimezone(body.timezone)) throw httpError('Zona horaria no válida.', 400, 'timezone');
       patch.timezone = body.timezone;
     }
+    // R7: ingreso planificado (null lo quita); su divisa es la indicada o la principal
+    if (body.planned_income !== undefined) {
+      if (body.planned_income === null || body.planned_income === '') {
+        patch.planned_income = null;
+      } else {
+        const n = Number(body.planned_income);
+        if (typeof body.planned_income === 'boolean' || !Number.isFinite(n) || n < 0 || n > 1e12) throw httpError('El ingreso planificado debe ser un número mayor o igual a 0.', 400, 'planned_income');
+        patch.planned_income = Math.round(n * 100) / 100;
+        const cur = String(body.planned_income_currency || patch.base_currency || userRepository.getBaseCurrency(userId)).toUpperCase();
+        if (!rates.SYMBOLS.includes(cur)) throw httpError(`Moneda no soportada: ${cur}.`, 400, 'planned_income_currency');
+        patch.planned_income_currency = cur;
+      }
+    } else if (body.planned_income_currency !== undefined) {
+      throw httpError('Indica también planned_income.', 400, 'planned_income_currency');
+    }
+    // S6: umbral de saldo bajo (≥ 0, en la divisa principal)
+    if (body.low_balance_threshold !== undefined) {
+      const n = Number(body.low_balance_threshold);
+      if (typeof body.low_balance_threshold === 'boolean' || body.low_balance_threshold === '' || body.low_balance_threshold === null || !Number.isFinite(n) || n < 0 || n > 1e12) {
+        throw httpError('El umbral de saldo bajo debe ser un número mayor o igual a 0.', 400, 'low_balance_threshold');
+      }
+      patch.low_balance_threshold = Math.round(n * 100) / 100;
+    }
     const before = userRepository.getBaseCurrency(userId);
     const prefs = userRepository.setPreferences(userId, patch);
     // R0 (volumen): al cambiar de divisa principal se rellenan las fechas que faltan en lote

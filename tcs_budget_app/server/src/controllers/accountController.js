@@ -1,12 +1,11 @@
 const accountService = require('../services/accountService');
+const { sendError } = require('../utils/httpErrors');
 
 const handle = (action, status = 200) => async (req, res) => {
   try {
     return res.status(status).json(await action(req));
   } catch (error) {
-    const body = { error: error.message };
-    if (error.field) body.field = error.field;
-    return res.status(error.status || 500).json(body);
+    return sendError(res, error);
   }
 };
 

@@ -257,7 +257,7 @@ const txDay = (date, tz) => dates.localDay(new Date(date), tz || dates.DEFAULT_T
 // Filas estimadas (de un usuario o de todos) con su día local.
 function estimatedRows(userId, day) {
   const rows = db.prepare(`SELECT t.id, t.date, t.currency, t.original_amount AS orig, t.type, t.user_id AS userId, u.timezone AS tz,
-      a.currency AS accCur, a.reconciled_at AS reconciledAt
+      a.currency AS accCur, a.reconciled_at AS reconciledAt, t.kind, t.transfer_id AS transferId
     FROM transactions t LEFT JOIN users u ON u.id = t.user_id LEFT JOIN accounts a ON a.id = t.account_id
     WHERE t.rate_estimated = 1 ${userId ? 'AND t.user_id = ?' : ''}
     ${day ? 'AND substr(t.date, 1, 10) BETWEEN ? AND ?' : ''}`)
@@ -278,7 +278,19 @@ function correctEstimated(date) {
   const updateAccount = db.prepare('UPDATE transactions SET account_amount = ? WHERE id = ?');
   let changed = 0;
   db.transaction(() => {
+    const done = new Set();
     for (const row of rows) {
+      if (row.kind === 'transfer' && row.transferId) {
+        // R4: ambas filas valen en PEN lo que vale el origen; importes y fx_rate de cada lado no cambian
+        if (done.has(row.transferId)) continue;
+        const origin = db.prepare("SELECT original_amount AS orig, currency FROM transactions WHERE transfer_id = ? AND kind = 'transfer' AND type = 'expense'").get(row.transferId);
+        const rate = origin && rateOn(date, origin.currency, 'PEN', 'write');
+        if (!rate || rate.estimated) continue;
+        db.prepare("UPDATE transactions SET amount = ?, rate_estimated = 0 WHERE transfer_id = ? AND kind = 'transfer'").run(round2(origin.orig * rate.rate), row.transferId);
+        done.add(row.transferId);
+        changed++;
+        continue;
+      }
       const r = rateOn(date, row.currency, 'PEN', 'write');
       if (!r || r.estimated) continue;
       const inAccount = row.accCur ? rateOn(date, row.currency, row.accCur, 'write') : { rate: 1, estimated: false };
@@ -312,8 +324,15 @@ const retryEstimatedBounded = (userId, ms = 3000) => Promise.race([
 
 // Rellena en lote las fechas de movimientos de un usuario que aún no tienen tasa.
 async function backfillUser(userId) {
-  const rows = db.prepare('SELECT t.date, u.timezone AS tz FROM transactions t LEFT JOIN users u ON u.id = t.user_id WHERE t.user_id = ?').all(userId);
-  return ensureDays(rows.map((r) => txDay(r.date, r.tz)));
+  const rows = db.prepare('SELECT DISTINCT t.date, u.timezone AS tz FROM transactions t LEFT JOIN users u ON u.id = t.user_id WHERE t.user_id = ?').all(userId);
+  // Muchos movimientos comparten fecha: el día local se resuelve una vez por fecha distinta
+  const cache = new Map();
+  const dayOf = (r) => {
+    const key = `${r.tz}|${r.date}`;
+    if (!cache.has(key)) cache.set(key, txDay(r.date, r.tz));
+    return cache.get(key);
+  };
+  return ensureDays(rows.map(dayOf));
 }
 
 const backfillUserBounded = (userId, ms = 2500) => Promise.race([

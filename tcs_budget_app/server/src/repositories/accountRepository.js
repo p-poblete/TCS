@@ -14,10 +14,15 @@ class AccountRepository {
     return rows.map((a) => ({ ...a, balance: this.balanceOf(a) }));
   }
 
+  // Cuentas del usuario sin calcular el saldo actual (el motor analítico reconstruye los saldos por su cuenta).
+  listBare(userId) {
+    return db.prepare(`SELECT ${COLS} FROM accounts WHERE user_id = ? ORDER BY archived, is_default DESC, id`).all(userId);
+  }
+
   // R2: saldo = apertura + Σ account_amount de sus movimientos desde opening_date (divisa de la cuenta).
   balanceOf(account) {
-    const { s } = db.prepare('SELECT COALESCE(SUM(account_amount), 0) AS s FROM transactions WHERE account_id = ? AND substr(date, 1, 10) >= ?')
-      .get(account.id, account.opening_date);
+    const { s } = db.prepare('SELECT COALESCE(SUM(account_amount), 0) AS s FROM transactions WHERE account_id = ? AND date >= ?')
+      .get(account.id, account.opening_date); // date es ISO (YYYY-MM-DD…): equivale a substr(date, 1, 10) >= apertura y usa el índice
     return round2(account.opening_balance + s);
   }
 

@@ -3,7 +3,9 @@ const rates = require('../services/ratesService');
 const userRepository = require('./userRepository');
 const dates = require('../utils/dates');
 const accountRepository = require('./accountRepository');
-const { assignAccounts } = require('../database/migrations');
+const categoryRepository = require('./categoryRepository');
+const { assignAccounts, assignCategories } = require('../database/migrations');
+const { randomUUID } = require('node:crypto');
 
 const BASE_CURRENCY = 'PEN';
 const round2 = (n) => Math.round(n * 100) / 100;
@@ -21,21 +23,35 @@ const mapRow = (row) => ({
   rateEstimated: Boolean(row.rate_estimated),
   accountId: row.account_id ?? null,
   accountAmount: row.account_amount ?? 0,
-  kind: row.kind || 'normal'
+  kind: row.kind || 'normal',
+  transferId: row.transfer_id ?? null,
+  categoryId: row.category_id ?? null
 });
 
 const httpError = (message, status) => Object.assign(new Error(message), { status });
 
 class TransactionRepository {
   importMany(userId, transactions) {
-    // Si falla una conversión o escritura, SQLite revierte todo el lote.
-    return db.transaction(() => transactions.map((data, index) => {
-      try { return this.create(userId, data); } catch (error) {
-        // R2/R3: el lote se rechaza indicando la fila
-        error.message = `Movimiento ${index + 1}: ${error.message}`;
-        throw error;
-      }
-    }))();
+    // Si falla una conversión o escritura, SQLite revierte todo el lote (también las categorías nuevas, R11).
+    return db.transaction(() => {
+      const created = new Map();
+      return transactions.map((data, index) => {
+        const rowNo = data.rowNo ?? index + 1;
+        try {
+          let row = data;
+          if (data.newCategory) {
+            const key = data.newCategory.name.toLowerCase();
+            if (!created.has(key)) created.set(key, categoryRepository.create(userId, { name: data.newCategory.name, group: data.newCategory.group, currency: userRepository.getBaseCurrency(userId) }).id);
+            row = { ...data, categoryId: created.get(key) };
+          }
+          return this.create(userId, row);
+        } catch (error) {
+          // R2/R3/R11: el lote se rechaza indicando la fila
+          if (!error.row) { error.message = `Movimiento ${rowNo}: ${error.message}`; error.row = rowNo; }
+          throw error;
+        }
+      });
+    })();
   }
 
   /**
@@ -43,7 +59,11 @@ class TransactionRepository {
    */
   claimOrphans(userId) {
     const changes = db.prepare('UPDATE transactions SET user_id = ? WHERE user_id IS NULL').run(userId).changes;
-    if (changes) assignAccounts(db, userId); // R3: los movimientos reclamados también reciben cuenta
+    if (changes) {
+      assignAccounts(db, userId); // R3: los movimientos reclamados también reciben cuenta
+      categoryRepository.ensureSeeded(userId);
+      assignCategories(db, userId); // R7: y «Sin categoría» de su grupo
+    }
     return changes;
   }
 
@@ -55,6 +75,21 @@ class TransactionRepository {
   /** Cuenta (id) de un movimiento del usuario, o undefined. */
   accountOf(userId, id) {
     return db.prepare('SELECT account_id FROM transactions WHERE id = ? AND user_id = ?').get(id, userId)?.account_id ?? undefined;
+  }
+
+  /**
+   * Movimientos normales del usuario entre dos días (YYYY-MM-DD, ambos incluidos), solo con lo que usa el motor
+   * de cálculo: { id, type, amount (PEN), day }. Sin ordenar ni mapear el resto de columnas (10 000 filas).
+   */
+  normalBetween(userId, from, to) {
+    return db.prepare(`SELECT id, type, amount, substr(date, 1, 10) AS day FROM transactions
+      WHERE user_id = ? AND kind = 'normal' AND date >= ? AND date < ?`).all(userId, from, dates.addDays(to, 1))
+      .map((r) => ({ ...r, amount: parseFloat(r.amount || 0) }));
+  }
+
+  /** Día (YYYY-MM-DD) del primer movimiento normal del usuario, o null. */
+  firstNormalDay(userId) {
+    return db.prepare("SELECT MIN(substr(date, 1, 10)) AS d FROM transactions WHERE user_id = ? AND kind = 'normal'").get(userId)?.d || null;
   }
 
   /**
@@ -117,8 +152,18 @@ class TransactionRepository {
       accountRepository.moveOpening(account.id, txDay);
     }
 
+    // R7: un gasto lleva category_id (el indicado, el actual si el grupo no cambia, o «Sin categoría» del grupo).
+    // Los ingresos no llevan categoría.
+    let categoryId = null;
+    if (type === 'expense') {
+      if (data.categoryId) categoryId = data.categoryId;
+      else if (current?.category_id && current.type === 'expense' && current.category === category) categoryId = current.category_id;
+      else categoryId = categoryRepository.uncategorized(userId, category);
+    }
+
     return {
       description,
+      categoryId,
       amount: round2(valOriginalAmount * found.rate),
       originalAmount: valOriginalAmount,
       currency: valCurrency,
@@ -142,12 +187,12 @@ class TransactionRepository {
         const info = db.prepare(`
           INSERT INTO transactions (
             description, amount, original_amount, currency, type, category, date,
-            user_id, fx_rate, rate_estimated, account_id, account_amount
+            user_id, fx_rate, rate_estimated, account_id, account_amount, category_id
           )
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(
           n.description, n.amount, n.originalAmount, n.currency, n.type, n.category, date,
-          userId, n.fxRate, n.rateEstimated, n.accountId, n.accountAmount
+          userId, n.fxRate, n.rateEstimated, n.accountId, n.accountAmount, n.categoryId
         );
         // R5: un movimiento con fecha ≤ reconciled_at de su cuenta quita la marca de conciliación
         const lost = accountRepository.loseReconciliation(userId, [[n.accountId, date.slice(0, 10)]]);
@@ -165,7 +210,7 @@ class TransactionRepository {
    * Nota: el monto en PEN se recalcula con la tasa del día del movimiento.
    */
   update(userId, id, data) {
-    const current = db.prepare('SELECT date, account_id, kind FROM transactions WHERE id = ? AND user_id = ?').get(id, userId);
+    const current = db.prepare('SELECT date, account_id, kind, type, category, category_id FROM transactions WHERE id = ? AND user_id = ?').get(id, userId);
     if (!current) return null;
     if (current.kind && current.kind !== 'normal') throw httpError('Las filas de transferencia y de ajuste no se editan: bórralas y vuelve a crearlas.', 409);
     return db.transaction(() => {
@@ -174,12 +219,12 @@ class TransactionRepository {
         const info = db.prepare(`
           UPDATE transactions
           SET description = ?, amount = ?, original_amount = ?, currency = ?, type = ?, category = ?,
-              fx_rate = ?, rate_estimated = ?, account_id = ?, account_amount = ?,
+              fx_rate = ?, rate_estimated = ?, account_id = ?, account_amount = ?, category_id = ?,
               date = COALESCE(?, date)
           WHERE id = ? AND user_id = ?
         `).run(
           n.description, n.amount, n.originalAmount, n.currency, n.type, n.category,
-          n.fxRate, n.rateEstimated, n.accountId, n.accountAmount, data.date || null, id, userId
+          n.fxRate, n.rateEstimated, n.accountId, n.accountAmount, n.categoryId, data.date || null, id, userId
         );
         if (info.changes === 0) return null;
         const row = db.prepare('SELECT * FROM transactions WHERE id = ?').get(id);
@@ -195,8 +240,11 @@ class TransactionRepository {
 
   /**
    * Elimina una transacción del usuario. Devuelve true si existía y se borró.
+   * R4: borrar un lado de una transferencia borra el par completo.
    */
   delete(userId, id) {
+    const first = db.prepare('SELECT kind, transfer_id FROM transactions WHERE id = ? AND user_id = ?').get(id, userId);
+    if (first?.kind === 'transfer' && first.transfer_id) return this.deleteTransfer(userId, first.transfer_id);
     const acc = db.prepare('SELECT a.archived FROM transactions t JOIN accounts a ON a.id = t.account_id WHERE t.id = ? AND t.user_id = ?').get(id, userId);
     if (acc?.archived) throw httpError('La cuenta está archivada: desarchívala para modificar sus movimientos.', 400);
     try {
@@ -204,6 +252,8 @@ class TransactionRepository {
         const row = db.prepare('SELECT date, account_id FROM transactions WHERE id = ? AND user_id = ?').get(id, userId);
         const info = db.prepare('DELETE FROM transactions WHERE id = ? AND user_id = ?').run(id, userId);
         if (info.changes === 0) return false;
+        // R10: borrar el movimiento generado deja la plantilla de nuevo pendiente ese mes
+        db.prepare('DELETE FROM recurring_runs WHERE transaction_id = ?').run(id);
         // R5: borrar un movimiento con fecha ≤ reconciled_at quita la marca. Devuelve true o las cuentas que la perdieron.
         const lost = accountRepository.loseReconciliation(userId, [[row.account_id, row.date.slice(0, 10)]]);
         return lost.length ? lost : true;
@@ -212,6 +262,80 @@ class TransactionRepository {
       console.error('Error en TransactionRepository.delete:', error);
       throw new Error('Error al eliminar la transacción de la base de datos.');
     }
+  }
+
+  /** R4: filas de una transferencia (origen primero), o []. */
+  transferRows(userId, transferId) {
+    return db.prepare("SELECT * FROM transactions WHERE user_id = ? AND transfer_id = ? AND kind = 'transfer' ORDER BY type ASC, id").all(userId, transferId);
+  }
+
+  /**
+   * R4: inserta el par (origen expense, destino income) en la transacción SQL en curso.
+   * `p` = { transferId, description, date (ISO), from, to (cuentas), fromAmount, toAmount }.
+   * `amount` de ambas filas = valor en PEN del origen en su fecha (tasa →PEN, R0); el margen del cambio no es flujo (R9).
+   */
+  _insertTransferPair(userId, p) {
+    const day = dates.localDay(new Date(p.date), userRepository.getTimezone(userId));
+    const txDay = p.date.slice(0, 10);
+    const found = rates.rateOn(day, p.from.currency, BASE_CURRENCY, 'write');
+    if (!found) throw httpError('No hay tipo de cambio disponible', 503);
+    for (const account of [p.from, p.to]) {
+      if (txDay < account.opening_date) {
+        if (!account.is_default) throw httpError(`La transferencia (${txDay}) es anterior a la apertura de «${account.name}» (${account.opening_date}). Cambia la fecha de apertura de la cuenta a ${txDay} o antes.`, 400);
+        accountRepository.moveOpening(account.id, txDay);
+      }
+    }
+    const pen = round2(p.fromAmount * found.rate);
+    const estimated = found.estimated ? 1 : 0;
+    const insert = db.prepare(`INSERT INTO transactions (description, amount, original_amount, currency, type, category, date,
+      user_id, fx_rate, rate_estimated, account_id, account_amount, kind, transfer_id) VALUES (?, ?, ?, ?, ?, 'savings', ?, ?, ?, ?, ?, ?, 'transfer', ?)`);
+    const out = insert.run(p.description, pen, p.fromAmount, p.from.currency, 'expense', p.date, userId, 1, estimated, p.from.id, -p.fromAmount, p.transferId);
+    const inn = insert.run(p.description, pen, p.toAmount, p.to.currency, 'income', p.date, userId, p.toAmount / p.fromAmount, estimated, p.to.id, p.toAmount, p.transferId);
+    return [Number(out.lastInsertRowid), Number(inn.lastInsertRowid)];
+  }
+
+  _transferResult(userId, transferId, lost) {
+    const [from, to] = this.transferRows(userId, transferId).map(mapRow);
+    return { transfer_id: transferId, from, to, ...(lost.length ? { reconciliationLost: lost } : {}) };
+  }
+
+  /** R4/R5: crea la transferencia; pierden la conciliación las cuentas con fecha ≤ reconciled_at. */
+  createTransfer(userId, p) {
+    return db.transaction(() => {
+      const transferId = randomUUID();
+      this._insertTransferPair(userId, { ...p, transferId });
+      const day = p.date.slice(0, 10);
+      const lost = accountRepository.loseReconciliation(userId, [[p.from.id, day], [p.to.id, day]]);
+      return this._transferResult(userId, transferId, lost);
+    })();
+  }
+
+  /** R4: reemplaza el par (mismo transfer_id) en una transacción SQL. null si no existe. */
+  replaceTransfer(userId, transferId, p) {
+    return db.transaction(() => {
+      const old = this.transferRows(userId, transferId);
+      if (old.length === 0) return null;
+      const archived = db.prepare(`SELECT 1 FROM accounts WHERE archived = 1 AND id IN (${old.map(() => '?').join(',')})`).get(...old.map((r) => r.account_id));
+      if (archived) throw httpError('La cuenta está archivada: desarchívala para modificar sus movimientos.', 400);
+      db.prepare("DELETE FROM transactions WHERE user_id = ? AND transfer_id = ? AND kind = 'transfer'").run(userId, transferId);
+      this._insertTransferPair(userId, { ...p, transferId });
+      const touches = [...old.map((r) => [r.account_id, r.date.slice(0, 10)]), [p.from.id, p.date.slice(0, 10)], [p.to.id, p.date.slice(0, 10)]];
+      return this._transferResult(userId, transferId, accountRepository.loseReconciliation(userId, touches));
+    })();
+  }
+
+  /** R4: borra el par. Devuelve false si no existe, true o las cuentas que perdieron la conciliación. */
+  deleteTransfer(userId, transferId) {
+    const rows = this.transferRows(userId, transferId);
+    if (rows.length === 0) return false;
+    const archived = db.prepare(`SELECT 1 FROM accounts WHERE archived = 1 AND id IN (${rows.map(() => '?').join(',')})`).get(...rows.map((r) => r.account_id));
+    if (archived) throw httpError('La cuenta está archivada: desarchívala para modificar sus movimientos.', 400);
+    return db.transaction(() => {
+      db.prepare("DELETE FROM transactions WHERE user_id = ? AND transfer_id = ? AND kind = 'transfer'").run(userId, transferId);
+      db.prepare('DELETE FROM recurring_runs WHERE transfer_id = ?').run(transferId); // R10: la plantilla vuelve a pendiente
+      const lost = accountRepository.loseReconciliation(userId, rows.map((r) => [r.account_id, r.date.slice(0, 10)]));
+      return lost.length ? lost : true;
+    })();
   }
 }
 

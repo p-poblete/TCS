@@ -118,4 +118,127 @@ function assignAccounts(db, userId = null) {
   return changed;
 }
 
-module.exports = { normalizeDates, addRateColumns, addAccounts, assignAccounts };
+const GROUPS = ['needs', 'wants', 'savings'];
+const SEED = {
+  needs: ['Alquiler', 'Comida', 'Transporte', 'Servicios', 'Salud'],
+  wants: ['Ocio', 'Restaurantes', 'Suscripciones'],
+  savings: ['Ahorro', 'Inversión']
+};
+const UNCATEGORIZED = 'Sin categoría';
+
+// Corte 5 (R7, S6): categorías agrupadas, ingreso planificado y centro de alertas. Idempotente:
+// tablas con IF NOT EXISTS y columnas solo si faltan. Las columnas nuevas admiten valor por defecto.
+function addCategories(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS categories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    name TEXT NOT NULL,
+    grp TEXT NOT NULL,                      -- needs | wants | savings (en la API: «group»)
+    monthly_limit REAL,                     -- null = sin límite
+    currency TEXT NOT NULL DEFAULT 'PEN',   -- divisa del límite
+    archived INTEGER NOT NULL DEFAULT 0,
+    is_default INTEGER NOT NULL DEFAULT 0   -- 1 = «Sin categoría» del grupo
+  )`);
+  // Nombre único por usuario (sea cual sea el grupo); «Sin categoría» es única por grupo.
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_categories_name ON categories (user_id, name COLLATE NOCASE) WHERE is_default = 0');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_categories_default ON categories (user_id, grp) WHERE is_default = 1');
+  db.exec(`CREATE TABLE IF NOT EXISTS alerts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    type TEXT NOT NULL,
+    scope TEXT NOT NULL,
+    period TEXT NOT NULL,
+    params TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL,
+    read_at TEXT,
+    UNIQUE (user_id, type, scope, period)
+  )`);
+  if (!hasColumn(db, 'users', 'planned_income')) db.exec('ALTER TABLE users ADD COLUMN planned_income REAL');
+  if (!hasColumn(db, 'users', 'planned_income_currency')) db.exec('ALTER TABLE users ADD COLUMN planned_income_currency TEXT');
+  if (!hasColumn(db, 'transactions', 'category_id')) db.exec('ALTER TABLE transactions ADD COLUMN category_id INTEGER REFERENCES categories(id)');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_transactions_category ON transactions (category_id)');
+  for (const { id } of db.prepare('SELECT id FROM users').all()) seedCategories(db, id);
+  assignCategories(db);
+}
+
+// Semilla de R7 (sin límite) para un usuario sin categorías. Devuelve cuántas creó.
+function seedCategories(db, userId) {
+  if (db.prepare('SELECT 1 FROM categories WHERE user_id = ? LIMIT 1').get(userId)) return 0;
+  const insert = db.prepare('INSERT INTO categories (user_id, name, grp) VALUES (?, ?, ?)');
+  let n = 0;
+  db.transaction(() => {
+    for (const g of GROUPS) for (const name of SEED[g]) { insert.run(userId, name, g); n++; }
+  })();
+  return n;
+}
+
+// «Sin categoría» de un grupo (se crea si no existe).
+function uncategorizedOf(db, userId, group) {
+  const found = db.prepare('SELECT id FROM categories WHERE user_id = ? AND grp = ? AND is_default = 1').get(userId, group);
+  if (found) return found.id;
+  return Number(db.prepare('INSERT INTO categories (user_id, name, grp, is_default) VALUES (?, ?, ?, 1)').run(userId, UNCATEGORIZED, group).lastInsertRowid);
+}
+
+// Asigna «Sin categoría» del grupo a cada gasto normal sin category_id. Los ingresos, transferencias y ajustes
+// no llevan categoría. No toca `category` ni `amount`, así que los totales por grupo no cambian. Idempotente.
+function assignCategories(db, userId = null) {
+  const where = `category_id IS NULL AND user_id IS NOT NULL AND kind = 'normal' AND type = 'expense' ${userId ? 'AND user_id = ?' : ''}`;
+  const args = userId ? [userId] : [];
+  const groups = db.prepare(`SELECT user_id AS userId, category AS grp FROM transactions WHERE ${where} GROUP BY user_id, category`).all(...args);
+  const assign = db.prepare("UPDATE transactions SET category_id = ? WHERE category_id IS NULL AND kind = 'normal' AND type = 'expense' AND user_id = ? AND category = ?");
+  let changed = 0;
+  db.transaction(() => {
+    for (const g of groups) {
+      if (!GROUPS.includes(g.grp)) continue;
+      changed += assign.run(uncategorizedOf(db, g.userId, g.grp), g.userId, g.grp).changes;
+    }
+  })();
+  return changed;
+}
+
+// Corte 9 (R10, S6): plantillas recurrentes, sus ejecuciones por mes y el umbral de saldo bajo. Idempotente.
+function addRecurring(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS recurring_templates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    description TEXT NOT NULL,
+    type TEXT NOT NULL,                       -- income | expense | transfer
+    amount REAL NOT NULL,
+    currency TEXT NOT NULL,
+    account_id INTEGER NOT NULL REFERENCES accounts(id),
+    to_account_id INTEGER REFERENCES accounts(id),   -- solo transferencias
+    category_id INTEGER REFERENCES categories(id),   -- solo gastos
+    day_of_month INTEGER NOT NULL,
+    created_at TEXT NOT NULL
+  )`);
+  db.exec(`CREATE TABLE IF NOT EXISTS recurring_runs (
+    template_id INTEGER NOT NULL REFERENCES recurring_templates(id),
+    period TEXT NOT NULL,                     -- YYYY-MM
+    status TEXT NOT NULL,                     -- confirmed | skipped
+    transaction_id INTEGER,                   -- fila generada (origen, si es transferencia)
+    transfer_id TEXT,                         -- par de la transferencia generada
+    PRIMARY KEY (template_id, period)
+  )`);
+  db.exec('CREATE INDEX IF NOT EXISTS idx_recurring_runs_tx ON recurring_runs (transaction_id)');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_recurring_runs_transfer ON recurring_runs (transfer_id)');
+  if (!hasColumn(db, 'users', 'low_balance_threshold')) db.exec('ALTER TABLE users ADD COLUMN low_balance_threshold REAL NOT NULL DEFAULT 0');
+}
+
+// Corte 10 (R8): metas como dinero apartado. Solo añade una tabla. Idempotente.
+function addGoals(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS goals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    name TEXT NOT NULL,
+    target REAL NOT NULL,
+    deadline TEXT,                            -- YYYY-MM-DD o NULL
+    account_id INTEGER NOT NULL REFERENCES accounts(id),
+    allocated REAL NOT NULL DEFAULT 0,
+    archived INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  )`);
+  db.exec('CREATE INDEX IF NOT EXISTS idx_goals_account ON goals (account_id)');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_goals_user ON goals (user_id)');
+}
+
+module.exports = { normalizeDates, addRateColumns, addAccounts, addRecurring, addGoals, assignAccounts, addCategories, seedCategories, assignCategories, uncategorizedOf, GROUPS, UNCATEGORIZED };

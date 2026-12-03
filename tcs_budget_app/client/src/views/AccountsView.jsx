@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Box } from '../components/kit';
+import TransferPanel from '../components/TransferPanel';
 import { formatMoney } from '../utils/formatters';
 import { validateAccountForm, validateReconcileForm } from '../utils/validators';
 import { localDay } from '../utils/period';
@@ -21,10 +22,27 @@ export default function AccountsView({ accounts, baseCurrency, onChanged, reques
   const [reconErrors, setReconErrors] = useState({});
   const [preview, setPreview] = useState(null); // saldo de la app a recon.date; null = calculando
   const [done, setDone] = useState('');
+  const [transferOpen, setTransferOpen] = useState(false); // R4
+  const transferBtnRef = useRef(null);
   const errRef = useRef(null);
   const reconId = recon?.id ?? null;
   const reconAccount = recon ? accounts.find((a) => a.id === recon.id) : null;
   const editing = editingId !== null;
+  // S6: umbral del aviso de saldo bajo (en la divisa principal); vive en las preferencias
+  const [low, setLow] = useState('0');
+  const [lowError, setLowError] = useState('');
+  useEffect(() => {
+    let alive = true;
+    request('/me/preferences').then((res) => res.json()).then((p) => { if (alive) setLow(String(p.low_balance_threshold ?? 0)); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  const saveLow = async (e) => {
+    e.preventDefault();
+    const n = Number(low);
+    if (low.trim() === '' || !Number.isFinite(n) || n < 0) { setLowError(t('calendar.errAmount')); return; }
+    setLowError('');
+    if (await send('/me/preferences', 'PUT', { low_balance_threshold: n })) setDone(t('accounts.lowBalanceSaved'));
+  };
 
   useEffect(() => {
     if (!recon || !/^\d{4}-\d{2}-\d{2}$/.test(recon.date)) return undefined;
@@ -153,6 +171,7 @@ export default function AccountsView({ accounts, baseCurrency, onChanged, reques
           <h1>{t('nav.accounts')}</h1>
           <p className="sub">{t('accounts.subtitle')}</p>
         </div>
+        <button type="button" className="btn" ref={transferBtnRef} aria-expanded={transferOpen} onClick={() => { setDone(''); setTransferOpen((v) => !v); }}>{t('transfer.open')}</button>
       </div>
 
       <div className="g">
@@ -162,8 +181,36 @@ export default function AccountsView({ accounts, baseCurrency, onChanged, reques
           <div className="alert-ok" role="status">{done}</div>
         )}
 
+        {transferOpen && (
+          <TransferPanel
+            accounts={accounts} request={request} t={t} locale={locale} onCancel={() => { setTransferOpen(false); requestAnimationFrame(() => transferBtnRef.current?.focus()); }}
+            onDone={async (data, { from, to }) => {
+              setTransferOpen(false);
+              requestAnimationFrame(() => transferBtnRef.current?.focus());
+              const lost = data.reconciliationLost?.length ? ` ${t('reconcile.lost', { names: data.reconciliationLost.map((a) => a.name).join(', ') })}` : '';
+              setDone(t('transfer.done', { from: from.name, to: to.name }) + lost);
+              await onChanged();
+            }}
+          />
+        )}
+
         <Box title={t('accounts.listTitle')}>
           {active.length ? <ul className="alist">{active.map(row)}</ul> : <p className="note">{t('accounts.empty')}</p>}
+        </Box>
+
+        <Box
+          title={t('accounts.lowBalanceTitle')}
+          toolbar={(
+            <form className="lowform" onSubmit={saveLow} noValidate>
+              <label className="lbl" htmlFor="low-th">{t('accounts.lowBalanceLabel', { currency: baseCurrency })}</label>
+              <input id="low-th" type="number" min="0" step="0.01" inputMode="decimal" className={`inp${lowError ? ' err' : ''}`} value={low}
+                onChange={(e) => setLow(e.target.value)} aria-invalid={Boolean(lowError)} aria-describedby={lowError ? 'low-th-err' : undefined} />
+              <button type="submit" className="btn">{t('accounts.lowBalanceSave')}</button>
+            </form>
+          )}
+        >
+          {lowError && <p id="low-th-err" role="alert" className="bad ferr">{lowError}</p>}
+          <p className="note">{t('accounts.lowBalanceHint')}</p>
         </Box>
 
         {recon && reconAccount && (

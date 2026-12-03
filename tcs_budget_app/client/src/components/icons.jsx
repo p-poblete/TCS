@@ -8,6 +8,11 @@ const paths = {
   rows: 'M4 6h16M4 12h16M4 18h16',
   chart: 'M4 20V10m6 10V4m6 16v-7m4 7H3',
   theme: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z',
+  budget: 'M4 20V9m5 11V4m5 16v-8m5 8V7',
+  calendar: 'M4 6h16v14H4zM4 10h16M8 3v4m8-4v4M8 14h2m4 0h2m-8 3h2',
+  goal: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 5a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm0 3.5v1',
+  reports: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7m-7 4h7',
+  bell: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0',
   logout: 'M9 4H5v16h4m5-12 4 4-4 4m4-4H9'
 };
 

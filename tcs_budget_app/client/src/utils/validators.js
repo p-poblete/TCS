@@ -61,3 +61,28 @@ export const validateReconcileForm = (form, account) => {
   }
   return { isValid: Object.keys(errors).length === 0, errors };
 };
+
+// R4: formulario de transferencia. `from`/`to` son las cuentas elegidas; el servidor decide el resto.
+export const validateTransferForm = (form, from, to) => {
+  const errors = {};
+  if (!from) errors.from = 'transfer.errFrom';
+  if (!to) errors.to = 'transfer.errTo';
+  else if (from && from.id === to.id) errors.to = 'transfer.errSame';
+  if (!/^(?!0(\.0{1,2})?$)\d+(\.\d{1,2})?$/.test(String(form.from_amount ?? '').trim())) errors.from_amount = 'transfer.errAmount';
+  if (from && to && from.currency !== to.currency && !/^(?!0(\.0{1,2})?$)\d+(\.\d{1,2})?$/.test(String(form.to_amount ?? '').trim())) errors.to_amount = 'transfer.errReceived';
+  if (!isValidDay(form.date) || form.date > localDay()) errors.date = 'form.futureDate';
+  return { isValid: Object.keys(errors).length === 0, errors };
+};
+
+// R7: importes del presupuesto (límite mensual > 0; ingreso planificado ≥ 0), con hasta 2 decimales.
+const POSITIVE = /^(?!0(\.0{1,2})?$)\d+(\.\d{1,2})?$/;
+const NON_NEGATIVE = /^\d+(\.\d{1,2})?$/;
+export const validateLimit = (value) => (POSITIVE.test(String(value ?? '').trim()) ? null : 'budget.errLimit');
+export const validatePlannedIncome = (value) => (NON_NEGATIVE.test(String(value ?? '').trim()) ? null : 'budget.errIncome');
+export const validateCategoryForm = (form) => {
+  const errors = {};
+  const name = String(form.name || '').trim();
+  if (!name || name.length > 40) errors.name = 'budget.errName';
+  if (String(form.monthly_limit ?? '').trim() !== '' && validateLimit(form.monthly_limit)) errors.monthly_limit = 'budget.errLimit';
+  return { isValid: Object.keys(errors).length === 0, errors };
+};

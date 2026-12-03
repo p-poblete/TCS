@@ -10,12 +10,21 @@ const isValidTimezone = (tz) => {
   try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); return true; } catch { return false; }
 };
 
+// Construir un Intl.DateTimeFormat es caro (miles de llamadas por petición con muchos movimientos): uno por zona.
+const formatters = new Map();
+const formatterFor = (tz) => {
+  if (!formatters.has(tz)) {
+    formatters.set(tz, new Intl.DateTimeFormat('en-US', {
+      timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit'
+    }));
+  }
+  return formatters.get(tz);
+};
+
 const parts = (date, tz) => {
   const out = {};
-  new Intl.DateTimeFormat('en-US', {
-    timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', second: '2-digit'
-  }).formatToParts(date).forEach((p) => { if (p.type !== 'literal') out[p.type] = Number(p.value); });
+  formatterFor(tz).formatToParts(date).forEach((p) => { if (p.type !== 'literal') out[p.type] = Number(p.value); });
   return out;
 };
 
@@ -57,9 +66,14 @@ const addMonths = (ym, n) => {
   const d = new Date(Date.UTC(y, m - 1 + n, 1));
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}`;
 };
+// Día en que vence una plantilla en el mes `ym`: un día mayor que la duración del mes pasa al último (R10).
+const dueDate = (ym, dayOfMonth) => {
+  const last = Number(monthEnd(ym).slice(8));
+  return `${ym}-${pad(Math.min(dayOfMonth, last))}`;
+};
 const isNaturalMonth = (from, to) => monthOf(from) === monthOf(to) && from === monthStart(monthOf(from)) && to === monthEnd(monthOf(to));
 
 module.exports = {
   DEFAULT_TZ, isValidTimezone, localDay, isValidDay, noonIso, addDays, daysBetween,
-  monthOf, monthStart, monthEnd, addMonths, isNaturalMonth
+  monthOf, monthStart, monthEnd, addMonths, dueDate, isNaturalMonth
 };

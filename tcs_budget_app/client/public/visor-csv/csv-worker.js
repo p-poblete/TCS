@@ -14,8 +14,9 @@ self.onmessage = async ({data}) => {
     if (required.some(key => !headers.includes(key)) || (!headers.includes('amount') && !headers.includes('originalAmount'))) {
       return postMessage({type:'import-error', message:'Faltan columnas: description, amount (u originalAmount), currency y type. Los gastos necesitan category.'});
     }
-    const fields = ['description', 'amount', 'originalAmount', 'originalCurrency', 'currency', 'type', 'category', 'date'];
-    return postMessage({type:'import-data', transactions: rows.map(values => Object.fromEntries(fields.filter(key => headers.includes(key)).map(key => [key, values[headers.indexOf(key)]])))});
+    const fields = ['description', 'amount', 'originalAmount', 'originalCurrency', 'currency', 'type', 'category', 'date', 'account', 'category_name'];
+    // `row` = número de fila de datos del archivo (1 = primera fila tras el encabezado); el servidor lo usa al indicar errores.
+    return postMessage({type:'import-data', transactions: rows.map((values, i) => ({row: i + 1, ...Object.fromEntries(fields.filter(key => headers.includes(key)).map(key => [key, values[headers.indexOf(key)]]))}))});
   }
   try {
     rows = []; headers = [];

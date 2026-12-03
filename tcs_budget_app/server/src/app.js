@@ -7,6 +7,12 @@ const analyticsController = require('./controllers/analyticsController');
 const authController = require('./controllers/authController');
 const preferencesController = require('./controllers/preferencesController');
 const accountController = require('./controllers/accountController');
+const transferController = require('./controllers/transferController');
+const categoryController = require('./controllers/categoryController');
+const alertController = require('./controllers/alertController');
+const recurringController = require('./controllers/recurringController');
+const goalController = require('./controllers/goalController');
+const alertService = require('./services/alertService');
 const authenticate = require('./middlewares/authenticate');
 const authService = require('./services/authService');
 const rates = require('./services/ratesService');
@@ -55,6 +61,7 @@ io.on('connection', (socket) => {
   if (ownRoom) {
     socket.join(ownRoom);
     rates.retryEstimated(socket.data.user.id).catch(() => {}); // R0: al reconectar
+    alertService.evaluate(socket.data.user.id, { io }); // S6: al reconectar el WebSocket
   }
 
   // Suscripción de moneda base para el CurrencyTicker
@@ -102,7 +109,13 @@ app.put('/api/me/preferences', authenticate, (req, res) => preferencesController
 // Presupuesto y movimientos: requieren "Authorization: Bearer <token>"
 app.get('/api/budget', authenticate, (req, res) => budgetController.getSummary(req, res));
 app.get('/api/analytics/balances', authenticate, (req, res) => analyticsController.getBalances(req, res));
+app.get('/api/analytics/variation', authenticate, (req, res) => analyticsController.getVariation(req, res));
+app.get('/api/analytics/health', authenticate, (req, res) => analyticsController.getHealth(req, res));
+app.get('/api/analytics/calendar', authenticate, (req, res) => analyticsController.getCalendar(req, res));
+app.get('/api/analytics/projection', authenticate, (req, res) => analyticsController.getProjection(req, res));
+app.get('/api/analytics/flow', authenticate, (req, res) => analyticsController.getFlow(req, res));
 app.get('/api/dashboard', authenticate, (req, res) => analyticsController.getDashboard(req, res));
+app.post('/api/transactions/import/preview', authenticate, (req, res) => budgetController.previewImport(req, res));
 app.post('/api/transactions/import', authenticate, (req, res) => budgetController.importTransactions(req, res));
 app.post('/api/transactions', authenticate, (req, res) => budgetController.createTransaction(req, res));
 
@@ -114,6 +127,38 @@ app.get('/api/accounts/:id/balance', authenticate, (req, res) => accountControll
 app.post('/api/accounts/:id/reconcile', authenticate, (req, res) => accountController.reconcile(req, res));
 app.post('/api/accounts/:id/archive', authenticate, (req, res) => accountController.archive(req, res));
 app.post('/api/accounts/:id/unarchive', authenticate, (req, res) => accountController.unarchive(req, res));
+
+// Transferencias (R4): crea, reemplaza o borra el par de filas
+app.post('/api/transfers', authenticate, (req, res) => transferController.create(req, res));
+app.put('/api/transfers/:transfer_id', authenticate, (req, res) => transferController.update(req, res));
+app.delete('/api/transfers/:transfer_id', authenticate, (req, res) => transferController.remove(req, res));
+
+// Categorías agrupadas, límites (R7) y centro de alertas (S6)
+app.get('/api/budget/categories', authenticate, (req, res) => categoryController.budget(req, res));
+app.get('/api/categories', authenticate, (req, res) => categoryController.list(req, res));
+app.post('/api/categories', authenticate, (req, res) => categoryController.create(req, res));
+app.post('/api/categories/suggest-limits', authenticate, (req, res) => categoryController.suggestLimits(req, res));
+app.post('/api/categories/reexpress', authenticate, (req, res) => categoryController.reexpress(req, res));
+app.put('/api/categories/:id', authenticate, (req, res) => categoryController.update(req, res));
+app.get('/api/alerts', authenticate, (req, res) => alertController.list(req, res));
+app.post('/api/alerts/read-all', authenticate, (req, res) => alertController.readAll(req, res));
+app.post('/api/alerts/:id/read', authenticate, (req, res) => alertController.read(req, res));
+
+// Recurrentes (R10): plantillas y su confirmación u omisión mes a mes
+app.get('/api/recurring', authenticate, (req, res) => recurringController.list(req, res));
+app.post('/api/recurring', authenticate, (req, res) => recurringController.create(req, res));
+app.put('/api/recurring/:id', authenticate, (req, res) => recurringController.update(req, res));
+app.delete('/api/recurring/:id', authenticate, (req, res) => recurringController.remove(req, res));
+app.post('/api/recurring/:id/confirm', authenticate, (req, res) => recurringController.confirm(req, res));
+app.post('/api/recurring/:id/skip', authenticate, (req, res) => recurringController.skip(req, res));
+
+// Metas (R8): dinero apartado dentro de una cuenta
+app.get('/api/goals', authenticate, (req, res) => goalController.list(req, res));
+app.post('/api/goals', authenticate, (req, res) => goalController.create(req, res));
+app.put('/api/goals/:id', authenticate, (req, res) => goalController.update(req, res));
+app.delete('/api/goals/:id', authenticate, (req, res) => goalController.remove(req, res));
+app.post('/api/goals/:id/allocate', authenticate, (req, res) => goalController.allocate(req, res));
+app.post('/api/goals/:id/release', authenticate, (req, res) => goalController.release(req, res));
 
 // Tasas de cambio con tendencia para una moneda base
 app.get('/api/rates/:base', (req, res) => {

@@ -1,4 +1,7 @@
-import { AreaChart, Box, BulletBar, KpiStrip, Sparkline } from '../components/kit';
+import { useState } from 'react';
+import { AreaChart, Box, BulletBar, CandleChart, KpiStrip, Sparkline, Treemap, Waterfall } from '../components/kit';
+import MiniCalendar from '../components/MiniCalendar';
+import SetupChecklist from '../components/SetupChecklist';
 import { formatMoney } from '../utils/formatters';
 import { isMonthRange, monthPeriod } from '../utils/period';
 
@@ -15,7 +18,8 @@ const DASH = '—';
 const RANGES = [['1M', '1M'], ['3M', '3M'], ['6M', '6M'], ['1A', '1A'], ['all', 'summary.allTime']];
 const SEGMENT_FILL = ['var(--text)', 'var(--muted)', 'var(--faint)', 'var(--control)', 'var(--accent)'];
 
-export default function SummaryView({ summary, dashboard, balances, range, setRange, period, setPeriod, search = '', locale, t, navigate }) {
+export default function SummaryView({ summary, dashboard, health, variation, catFlow, balances, projection, range, setRange, period, setPeriod, search = '', locale, t, navigate, request, onChanged }) {
+  const [seriesKind, setSeriesKind] = useState('patrimony'); // Patrimonio (línea) | Liquidez (velas)
   const currency = dashboard?.currency || summary?.currency || 'PEN';
   const money = (n) => formatMoney(n, currency, locale);
   const go = (to) => (e) => {
@@ -50,6 +54,30 @@ export default function SummaryView({ summary, dashboard, balances, range, setRa
       note: dashboard ? (proj ? reasonText(proj) || undefined : t('summary.projectionOnlyCurrent')) : undefined
     }
   ];
+  // M7–M9 (S7): misma franja, cada uno con su diferencia frente a la media de 3 meses
+  const num = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+  const healthItem = (key, m, unit) => {
+    const value = m && m.value !== null && m.value !== undefined ? `${num.format(m.value)}${unit}` : DASH;
+    let note;
+    if (health && m) {
+      if (m.value === null || m.value === undefined) note = `${DASH} · ${reasonText(m)}`;
+      else if (m.diff !== null && m.diff !== undefined) {
+        const u = unit.trim() === '%' ? ` ${t('summary.pts')}` : ` ${unit.trim()}`;
+        note = `${m.diff > 0 ? '▲' : m.diff < 0 ? '▼' : '='} ${pct.format(m.diff)}${u} ${t('summary.vsAvg3')}`;
+      }
+    }
+    return { key, label: t(`summary.${key}`), value, note };
+  };
+  kpis.push(
+    healthItem('savingsRate', health?.savingsRate, ' %'),
+    healthItem('cushion', health?.cushion, ` ${t('summary.monthsUnit')}`),
+    healthItem('debtToIncome', health?.debtToIncome, ' %'),
+    // M10 (S7): % de fijos; sin recurrentes enlaza al Calendario para añadirlos
+    { ...healthItem('fixedShare', health?.fixedShare, ' %'), href: `/calendario${search}`, onClick: go('/calendario') }
+  );
+
+  // Un «—» siempre lleva su motivo a la vista (no solo en un title): sin motivo del servidor, «Sin datos»
+  kpis.forEach((k) => { if (k.value === DASH && !k.note && dashboard) k.note = t('reason.no_data'); });
 
   // Patrimonio (M3) y posiciones (M2): todo viene de GET /api/analytics/balances
   const base = balances?.currency || currency;
@@ -70,6 +98,42 @@ export default function SummaryView({ summary, dashboard, balances, range, setRa
     columns: [{ key: 'date', label: t('kit.thDate') }, { key: 'value', label: t('kit.thValue'), align: 'right' }],
     rows: net.series.map((p) => ({ key: p.date, date: fmtDate(p.date), value: `${approx}${baseMoney(p.value)}` }))
   };
+  // Velas de liquidez (M4): el servidor calcula apertura, cierre, máximo y mínimo de cada mes
+  const candles = balances?.liquidity?.candles || [];
+  const liqNow = balances?.liquidity;
+  const fmtMonth = (ym) => new Intl.DateTimeFormat(locale, { month: 'short', year: '2-digit', timeZone: 'UTC' }).format(new Date(`${ym}-01T00:00:00Z`));
+  const candleTable = candles.length ? {
+    caption: t('summary.liquidityTitle'),
+    columns: [
+      { key: 'month', label: t('kit.thMonth') }, { key: 'open', label: t('kit.thOpen'), align: 'right' },
+      { key: 'close', label: t('kit.thClose'), align: 'right' }, { key: 'high', label: t('kit.thHigh'), align: 'right' },
+      { key: 'low', label: t('kit.thLow'), align: 'right' }
+    ],
+    rows: candles.map((c) => ({ key: c.month, month: fmtMonth(c.month), open: baseMoney(c.open), close: baseMoney(c.close), high: baseMoney(c.high), low: baseMoney(c.low) }))
+  } : null;
+  const seriesGroup = (
+    <div className="rngs srs" role="group" aria-label={t('summary.series')}>
+      {[['patrimony', 'summary.seriesPatrimony'], ['liquidity', 'summary.seriesLiquidity']].map(([k, label]) => (
+        <button key={k} type="button" className="rng" aria-pressed={seriesKind === k} onClick={() => setSeriesKind(k)}>{t(label)}</button>
+      ))}
+    </div>
+  );
+
+  // Cascada (R9): el patrimonio final es el mismo del gráfico y del balance
+  const wfLabel = { initial: 'wfInitial', income: 'wfIncome', needs: 'wfNeeds', wants: 'wfWants', savings: 'wfSavings', adjustments: 'wfAdjustments', openings: 'wfOpenings', fx: 'wfFx', final: 'wfFinal' };
+  const wfLink = { needs: '/movimientos', wants: '/movimientos', savings: '/movimientos', income: '/movimientos', adjustments: '/movimientos', fx: '/cuentas', openings: '/cuentas' };
+  const wfMoney = (n) => formatMoney(n, variation?.currency || base, locale);
+  const wfSteps = (variation?.steps || []).map((st) => ({
+    ...st, label: t(`summary.${wfLabel[st.key]}`),
+    ...(wfLink[st.key] ? { href: `${wfLink[st.key]}${search}`, onClick: go(wfLink[st.key]) } : {})
+  }));
+  const cascadeEmpty = variation && variation.steps.every((st) => st.value === 0);
+  const wfTable = variation && {
+    caption: t('summary.cascade'),
+    columns: [{ key: 'step', label: t('kit.thStep') }, { key: 'value', label: t('kit.thValue'), align: 'right' }],
+    rows: wfSteps.map((st) => ({ key: st.key, step: st.label, value: wfMoney(st.value) }))
+  };
+
   const positionsTable = balances && {
     caption: t('summary.positions'),
     columns: [
@@ -83,6 +147,29 @@ export default function SummaryView({ summary, dashboard, balances, range, setRa
       ...shown.map((a) => ({ key: `a${a.id}`, name: a.name, cur: a.currency, bal: formatMoney(a.balance, a.currency, locale), base: a.value === null ? DASH : `${approx}${baseMoney(a.value)}`, share: DASH })),
       ...balances.exposure.map((e) => ({ key: `e${e.currency}`, name: `${t('summary.exposure')} · ${e.currency}`, cur: e.currency, bal: formatMoney(e.amount, e.currency, locale), base: `${approx}${baseMoney(e.value)}`, share: `${e.share.toLocaleString(locale, { maximumFractionDigits: 1 })} %` }))
     ]
+  };
+  // Mapa de categorías (M1 por categoría): clic → Movimientos de esa categoría y período (S4)
+  const flowMoney = (n) => formatMoney(n, catFlow?.currency || currency, locale);
+  const mapCats = (catFlow?.categories || []).filter((c) => c.expense > 0 && c.id);
+  const catName = (c) => (c.isDefault ? `${t('summary.uncategorized')} · ${t(`budgetRules.${c.group}`)}` : c.name);
+  const catHref = (c) => `/movimientos${search}${search ? '&' : '?'}category=${c.id}`;
+  const deltaText = (c) => (c.vsM6 === null || c.vsM6 === undefined ? DASH : `${c.vsM6 > 0 ? '▲' : c.vsM6 < 0 ? '▼' : '='} ${pct.format(c.vsM6)} %`);
+  const treeItems = mapCats.map((c) => ({
+    key: c.id, id: c.id, name: catName(c), value: c.expense, delta: c.vsM6, amount: flowMoney(c.expense), href: catHref(c),
+    ariaLabel: t('summary.mapCell', { name: catName(c), amount: flowMoney(c.expense), delta: deltaText(c) })
+  }));
+  const mapTable = catFlow && {
+    caption: t('summary.map'),
+    columns: [
+      { key: 'name', label: t('kit.thCategory') },
+      { key: 'spent', label: t('kit.thSpent'), align: 'right' },
+      { key: 'share', label: t('kit.thShareExp'), align: 'right' },
+      { key: 'delta', label: t('kit.thVsM6'), align: 'right' }
+    ],
+    rows: mapCats.map((c) => ({
+      key: c.id, name: catName(c), spent: flowMoney(c.expense),
+      share: c.share === null ? DASH : `${c.share.toLocaleString(locale, { maximumFractionDigits: 1 })} %`, delta: deltaText(c)
+    }))
   };
   const rangeGroup = (
     <div className="rngs" role="group" aria-label={t('summary.range')}>
@@ -125,10 +212,32 @@ export default function SummaryView({ summary, dashboard, balances, range, setRa
       </div>
 
       <div className="g">
+        <SetupChecklist setup={dashboard?.setup} t={t} search={search} navigate={navigate} request={request} onChanged={onChanged} />
+
         <KpiStrip title={t('summary.kpiTitle')} items={kpis} />
 
-        {balances && net && (
-          <Box title={t('summary.patrimony')} actions={rangeGroup} table={patrimonyTable} labels={{ viewTable: t('kit.viewTable'), viewChart: t('kit.viewChart') }}>
+        {balances && net && shown.length === 0 && (
+          <Box title={t('summary.patrimony')}>
+            <p className="note">{t('summary.patrimonyEmpty')} <a className="link-more inline" {...goAccounts}>{t('summary.addAccount')}</a></p>
+          </Box>
+        )}
+
+        {balances && net && shown.length > 0 && (
+          seriesKind === 'liquidity' ? (
+            <Box title={t('summary.liquidityTitle')} toolbar={<>{seriesGroup}{rangeGroup}</>} table={candleTable} labels={{ viewTable: t('kit.viewTable'), viewChart: t('kit.viewChart') }}>
+              <div className="fig">
+                <span className="mid num">{approx}{baseMoney(liqNow.value)}</span>
+              </div>
+              {candles.length > 0 && (
+                <CandleChart
+                  candles={candles} ariaLabel={t('summary.candlesAria')} hint={t('summary.chartHint')}
+                  formatValue={baseMoney} formatAxis={(v) => compact.format(v)} formatMonth={fmtMonth}
+                />
+              )}
+              <p className="note">{t('summary.liquidityNote')}</p>
+            </Box>
+          ) : (
+          <Box title={t('summary.patrimony')} toolbar={<>{seriesGroup}{rangeGroup}</>} table={patrimonyTable} labels={{ viewTable: t('kit.viewTable'), viewChart: t('kit.viewChart') }}>
             <div className="fig">
               <span className="mid num">{approx}{baseMoney(net.value)}</span>
               {change && (
@@ -146,15 +255,29 @@ export default function SummaryView({ summary, dashboard, balances, range, setRa
             />
             <p className="note">{t('summary.chartHint')}{balances.estimated ? ` · ${t('summary.estimatedFx')}` : ''}</p>
           </Box>
+          )
+        )}
+
+        {variation && (
+          cascadeEmpty ? (
+            <Box title={t('summary.cascade')}>
+              <p className="note">{t('summary.cascadeEmpty')} <a className="link-more inline" {...goAccounts}>{t('summary.addAccount')}</a></p>
+            </Box>
+          ) : (
+            <Box title={t('summary.cascade')} table={wfTable} labels={{ viewTable: t('kit.viewTable'), viewChart: t('kit.viewChart') }}>
+              <Waterfall steps={wfSteps} formatValue={wfMoney} ariaLabel={t('summary.cascadeAria')} />
+              <p className="note">{t('summary.cascadeNote')}{variation.estimated ? ` · ${t('summary.estimatedFx')}` : ''}</p>
+            </Box>
+          )
         )}
 
         {!isMonthRange(period.from, period.to) ? (
-          <Box title={t('summary.budgetTitle')}>
+          <Box className="half" title={t('summary.budgetTitle')}>
             <p><strong>{t('summary.budgetMonthly')}</strong></p>
             <p className="sub">{t('summary.budgetMonthlyHint')}</p>
           </Box>
         ) : summary && (
-        <Box title={t('summary.budgetTitle')} table={table} labels={{ viewTable: t('kit.viewTable'), viewChart: t('kit.viewChart') }}>
+        <Box className="half" title={t('summary.budgetTitle')} table={table} labels={{ viewTable: t('kit.viewTable'), viewChart: t('kit.viewChart') }}>
           {rows.map((r) => (
             <div key={r.key} className={`bb${r.exceeded ? ' over' : ''}`}>
               <div className="bb-head">
@@ -165,11 +288,29 @@ export default function SummaryView({ summary, dashboard, balances, range, setRa
               <div className="bb-amt">{money(r.spent)} · {r.limitLabel}: {money(r.limit)}</div>
             </div>
           ))}
+          {dashboard?.setup && !dashboard.setup.steps.income && (
+            <p className="note">{t('summary.budgetNoIncome')} <a className="link-more inline" href={`/presupuesto${search}`} onClick={go('/presupuesto')}>{t('summary.budgetSetIncome')}</a></p>
+          )}
         </Box>
         )}
 
+        <MiniCalendar className="half" projection={projection} t={t} locale={locale} search={search} navigate={navigate} />
+
+        {catFlow && (
+          <Box className="half" title={t('summary.map')} table={mapTable} labels={{ viewTable: t('kit.viewTable'), viewChart: t('kit.viewChart') }}>
+            {treeItems.length === 0 ? (
+              <p className="note">{t('summary.mapEmpty')}</p>
+            ) : (
+              <>
+                <Treemap items={treeItems} ariaLabel={t('summary.mapAria')} onSelect={(c) => navigate('/movimientos', `${search}${search ? '&' : '?'}category=${c.id}`)} />
+                <p className="note tm-leg">{t('summary.mapHint')}</p>
+              </>
+            )}
+          </Box>
+        )}
+
         {balances && (
-          <Box title={t('summary.positions')} table={positionsTable} labels={{ viewTable: t('kit.viewTable'), viewChart: t('kit.viewChart') }}>
+          <Box className="half" title={t('summary.positions')} table={positionsTable} labels={{ viewTable: t('kit.viewTable'), viewChart: t('kit.viewChart') }}>
             {shown.length === 0 ? (
               <p className="note">{t('summary.noAccounts')} <a className="link-more" {...goAccounts}>{t('summary.addAccount')}</a></p>
             ) : (
@@ -185,6 +326,7 @@ export default function SummaryView({ summary, dashboard, balances, range, setRa
                           {a.currency !== base && a.value !== null && <span className="muted"> ≈ {baseMoney(a.value)}</span>}
                         </span>
                       </a>
+                      {a.allocated > 0 && <p className="note pavail">{t('summary.available', { amount: formatMoney(a.available, a.currency, locale) })}</p>}
                     </li>
                   ))}
                 </ul>

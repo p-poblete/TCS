@@ -1,12 +1,21 @@
 const Database = require('better-sqlite3');
 const path = require('path');
 const fs = require('fs');
-const { normalizeDates, addRateColumns, addAccounts } = require('./migrations');
+const { normalizeDates, addRateColumns, addAccounts, addCategories, addRecurring, addGoals } = require('./migrations');
 
 // Crea o abre la base de datos en un archivo local
 const dbPath = process.env.TCS_DB_PATH || path.join(__dirname, 'budget.db');
 fs.mkdirSync(path.dirname(dbPath), { recursive: true });
 const db = new Database(dbPath);
+
+// Copia de seguridad previa a una migración. Un `copyFileSync` del archivo ignora lo que aún está en el WAL;
+// `VACUUM INTO` genera una copia consistente (WAL incluido) y es síncrona, como exige la migración al cargar el
+// módulo (`db.backup()` de better-sqlite3 es asíncrona y no puede ir antes de la migración).
+function backupDb(suffix) {
+  const target = `${dbPath}${suffix}`;
+  fs.rmSync(target, { force: true }); // VACUUM INTO exige que el destino no exista
+  db.exec(`VACUUM INTO '${target.replace(/'/g, "''")}'`);
+}
 
 // Inicializa la tabla de transacciones
 db.exec(`
@@ -50,7 +59,7 @@ if (!hasTimezone) {
 // de seguridad previa del archivo cuando hay movimientos.
 if (db.pragma('user_version', { simple: true }) < 2) {
   const { n } = db.prepare('SELECT COUNT(*) AS n FROM transactions').get();
-  if (n > 0) fs.copyFileSync(dbPath, `${dbPath}.pre-corte2.bak`);
+  if (n > 0) backupDb('.pre-corte2.bak');
   normalizeDates(db);
   db.pragma('user_version = 2');
 }
@@ -67,10 +76,37 @@ if (db.pragma('user_version', { simple: true }) < 3) {
 // con copia de seguridad previa del archivo cuando hay movimientos.
 if (db.pragma('user_version', { simple: true }) < 4) {
   const { n } = db.prepare('SELECT COUNT(*) AS n FROM transactions').get();
-  if (n > 0) fs.copyFileSync(dbPath, `${dbPath}.pre-corte3b.bak`);
+  if (n > 0) backupDb('.pre-corte3b.bak');
   db.transaction(() => {
     addAccounts(db);
     db.pragma('user_version = 4');
+  })();
+}
+
+// Corte 5: categorías agrupadas, ingreso planificado y alertas (user_version 5), con copia
+// de seguridad previa del archivo cuando hay movimientos.
+if (db.pragma('user_version', { simple: true }) < 5) {
+  const { n } = db.prepare('SELECT COUNT(*) AS n FROM transactions').get();
+  if (n > 0) backupDb('.pre-corte5.bak');
+  db.transaction(() => {
+    addCategories(db);
+    db.pragma('user_version = 5');
+  })();
+}
+
+// Corte 9: recurrentes y umbral de saldo bajo (user_version 6). Solo añade tablas y una columna.
+if (db.pragma('user_version', { simple: true }) < 6) {
+  db.transaction(() => {
+    addRecurring(db);
+    db.pragma('user_version = 6');
+  })();
+}
+
+// Corte 10: metas como dinero apartado (user_version 7). Solo añade una tabla.
+if (db.pragma('user_version', { simple: true }) < 7) {
+  db.transaction(() => {
+    addGoals(db);
+    db.pragma('user_version = 7');
   })();
 }
 
