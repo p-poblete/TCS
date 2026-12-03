@@ -94,3 +94,73 @@
 - Verificado: 18/18 pruebas, build y navegador con dos cuentas sobre una copia de la BD. La BD real aún no tiene usuarios: el primero que se registre hereda los movimientos actuales.
 - Fallos de UI ya existentes, que se dejan para el rediseño: la tarjeta muestra «USD S/ 50.00» y la alerta dice «S/» aunque el monto esté en USD.
 - Siguiente paso (decidido por Piero): rediseñar la interfaz por completo y añadir componentes útiles antes de la entrega.
+
+## 2026-11-30 — Rediseño integral: encuadre cerrado
+
+- Objetivo: convertir tcs_budget_app en herramienta de finanzas personales «como profesional» (dashboard tipo broker + visión de asesor). Sin fecha límite: la entrega académica ya está cubierta.
+- Encuadre completo en `docs/propuesta-rediseno.md`:
+  - reglas de dinero R0–R11 (tasas, divisa principal, cuentas, transferencias, conciliación, categorías agrupadas, metas como dinero apartado, descomposición de la variación, recurrentes, CSV);
+  - sistema integrado S1–S8 (glosario M1–M12, `analyticsService`, contexto en URL, exploración del dato a su detalle, kit SVG, centro de alertas, composición sin duplicados, puesta en marcha);
+  - cortes 0–12, con criterios.
+- Decisiones de Piero:
+  - todos los componentes A–H, más Cuentas y PWA;
+  - el ticker no cambia;
+  - paradigmas elegidos tras comparar YNAB, Monarch, Lunch Money, Firefly III y otras: presupuesto por categorías en grupos 50/30/20 con «sin asignar»; variación del patrimonio descompuesta en lugar de costo medio; metas que apartan dinero de una cuenta;
+  - componentes añadidos: indicadores de salud, proyección de saldo, Informes, patrimonio con rangos, cascada, mapa de categorías y velas mensuales de liquidez;
+  - opcionales: velas USD/PEN y alertas de tipo de cambio.
+- EG: 5 rondas pez dorado sobre la propuesta (NO LISTO ×2 → LISTO CON CAMBIOS ×3). Todos los hallazgos aplicados y registrados en su sección «Revisiones». Se paró en la ronda 5 por rendimiento decreciente.
+- Fallos conocidos a corregir en el corte 0: `formatCurrency` elige la divisa por idioma («USD S/»); alerta con «S/» fijo y sin i18n (`budgetController.js:46`).
+- Sin código modificado ni commits en esta sesión.
+- Siguiente paso: en una sesión nueva, escribir `docs/spec.md` desde la plantilla (`Sistema/Plantillas/Especificación.md`) a partir de la propuesta, con dirección visual (`design-taste-frontend`, pantallas de app) y `dataviz` para los gráficos. Después, `/pez-dorado` sobre la spec y `/minerva` por cortes.
+
+## 2026-11-30 — Especificación del rediseño
+
+- `docs/spec.md` v0.2 aprobada, generada desde la plantilla a partir de `docs/propuesta-rediseno.md`. Si ambos documentos discrepan, manda la spec.
+- Ronda 6 del pez dorado (funcionalidad): LISTO CON CAMBIOS, sin bloqueantes. Se aplicaron los 12 hallazgos, entre ellos:
+  - S9, contratos de la API nueva;
+  - R12, deshacer como borrado aplazado en el cliente;
+  - `is_default` para la cuenta Principal, M13 y métricas `null` con `reason`.
+- Decisiones:
+  - sin horas fijas; el primer hito son los cortes 0–3c;
+  - `budget.db` sale de Git en el corte 0 (C0.5);
+  - se rechazan las fechas futuras.
+- Siguiente paso: `/minerva` desde el corte 0.
+
+## 2026-11-30 — Dirección visual del rediseño (previa al corte 1)
+
+- Entrevista con Piero: terminal monocroma tipo FastFetch, oscuro primero, claro «papel cálido», densidad compacta, IBM Plex Mono (cifras) + Plex Sans, acento ámbar (bordes de bloque atenuados `--box-border`, títulos y selección en ámbar pleno), ingreso verde azulado / gasto coral, barra lateral plegable (rail 56/216 px), gráficos mixtos (línea fina + bloques), brillo CRT sutil y cifras que se escriben.
+- `docs/direccion-visual.md`: idea, referentes, excepciones a design-taste-frontend (estilo `data-terminal`, semilla 31285996), tokens claro/oscuro, anatomía (navegación, franja, bloque, tooltip, ver como tabla, vacíos), movimiento y encaje en Tailwind.
+- Contraste verificado con `node docs/prototipo/contraste.mjs` (24/24: texto ≥4.5, controles ≥3). Proyección y estimado son patrones (punteado, rayado + «≈»), no tonos.
+- Prototipo estático `docs/prototipo/resumen.html` (datos ficticios al 24-nov-2026, 21 asserts de cuadre, `?tema=claro`, `?estado=vacio`). 2 iteraciones; linceo lo aprueba a 1440/390 en ambos temas. Reparos menores aceptados: índices en el treemap a 390, cifras diarias densas en el calendario.
+- No se tocó lógica, API ni pruebas. El ticker queda oscuro en ambos temas (restricción).
+- Siguiente paso: corte 1 aplicando §8 de `docs/direccion-visual.md` (tokens en index.css, `darkMode` por `data-theme`, fuentes @fontsource, componentes Shell/Box/KpiStrip/ChartFrame).
+- Ronda 2 (misma fecha): «menos terminal, más moderno». Bordes 1,5 px y radio 14, `--surface` dentro del bloque, mono solo en cifras y títulos, controles en píldora, barras redondeadas, desvanecido bajo el patrimonio. Bordes y títulos de bloque en ámbar (decisión de Piero).
+- EG de interfaz con criterios de impeccable: veredicto «listo con cambios», todos los hallazgos aplicados. Contradicciones del documento unificadas; registro en `docs/direccion-visual.md` §10. Spec §3: en móvil la Cascada pasa al 2.º puesto para mantener un solo orden de DOM. Prototipo: 21/21 asserts, lint sin FAIL, Enter/Esc y tabulado comprobados. El tooltip táctil no se probó con un dispositivo real.
+- Ronda 3 (2026-12-01): ticker rediseñado (mismos datos y comportamiento; sigue el tema, píldoras, «en vivo», pausa ⏸/▶, destello) y spec §3 ajustada. Movimiento moderno en `docs/direccion-visual.md` §6.1: píldora de navegación que se desliza, View Transitions progresivas, gráficos que se dibujan al entrar, conteo de cifras. Linceo aprueba (1440/390, ambos temas). Memoria guardada: estilo terminal como firma, moderno en lo demás.
+
+## 2026-12-01 — Rediseño: hito 0–3c
+
+- Commit `9d7dab6` en `main`, sin push: hito 1 completo (cortes 0 a 3c).
+- Cortes aprobados e iteraciones: 0:1, 1:2, 2:2, 3a:3, 3b:2, 3c:2.
+- Verificaciones: 73 pruebas en verde, build, navegador por corte, `minos` sin bloqueantes, `cerbero` sin críticos.
+- Pendientes de endurecimiento: fecha ISO importada y día local; conciliaciones simultáneas; editar descripción recalcula amount; zona horaria del cliente; tope de rangos from/to; `error.message` en 500; importes sin máximo; `budget.db` en el historial Git.
+- Servicios: API QA en :4000 con copia de BD en el scratchpad; Vite en :5173.
+- Siguiente paso: cortes 4–11 con `/minerva`; estado en `docs/minerva-estado.md`.
+
+## 2026-12-02 — Rediseño: hito 2 (cortes 4–11)
+- Commit `4cbb31f` en `main`, sin push: hito 2 completo (cortes 4 a 11).
+- Iteraciones: 4:3, 5:2, 6:2, 7:1, 8:2, 9:1, 10:1, 11:1.
+- Verificaciones: 166 pruebas en verde, build y lint; linceo y censor por corte; `minos` sin bloqueantes; `cerbero` sin críticos ni altos; `/api/dashboard` con 10k movimientos ≈ 52 ms.
+- Pendientes de endurecimiento: cuenta con metas que pasa a credit; `error.message` en 400/500 (usar sendError); borrar transferencia no reevalúa alertas; importes sin tope en goal/account/recurring; SW sin excluir /api ni /socket.io y cache-first sin hash; borrado aplazado de transferencia oculta solo un lado; GET /api/goals reevalúa alertas; savings_low ruidoso el día 1; «Failed to fetch» sin traducir; puertos de tests fijos.
+- Aviso: `budget.db` real recibió la migración v6 aditiva en el corte 9 (copias `.bak`).
+- Siguiente paso: corte de endurecimiento con esos pendientes, o corte 12 opcional.
+
+## 2026-12-02 — Hito 3: endurecimiento, corte 12 y matriz de requisitos
+- Commit `ce48beb` en `main`, sin push (anterior `4cbb31f`, también sin push).
+- Iteraciones: E:2, 12:1.
+- Verificaciones: 185 pruebas en verde, build; linceo, censor y `minos` sin bloqueantes; `cerbero` sin críticos, altos ni medios (corregido err.message en authenticate.js).
+- Matriz de los 8 requisitos del proyecto final en `docs/matriz-requisitos.md`.
+- Pendientes menores (de `docs/minerva-estado.md`): evaluateFxUsers cada 10 min; candles solo con from/to → 400; cruce contra último cierre guardado; mensaje de tope en recurringService; topes distintos (1e9 vs 1e12); sin rate limit; tabla de velas oculta la semana parcial; Cuentas sin conexión muestra vacío; «Mostrando 1 de 1» durante deshacer.
+- Aviso: `budget.db` real necesitará las migraciones v7/v8 al arrancar (aditivas; hay copias `.bak`).
+- Sin seguimiento en Git: `docs/propuesta-rediseno.md`, `docs/direccion-visual.md`, `docs/prototipo/`.
+- Siguiente paso: preparar la presentación con la matriz (guion de demo) y decidir push.
