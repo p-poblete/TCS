@@ -27,7 +27,7 @@ const rawInsert = db.prepare(`INSERT INTO transactions (description, amount, ori
   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
 
 test('C3b.1 la migración crea «Principal <DIVISA>», rellena account_amount y no cambia los totales', () => {
-  assert.equal(db.pragma('user_version', { simple: true }), 7);
+  assert.equal(db.pragma('user_version', { simple: true }), 8);
   const u = users.create('mig', 'h').id;
   const d1 = shift(T, -30);
   const d2 = shift(T, -20);

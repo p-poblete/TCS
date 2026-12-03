@@ -11,6 +11,7 @@ const rates = require('./ratesService');
 const dates = require('../utils/dates');
 const db = require('../database/db');
 
+const MAX_AMOUNT = 1e12; // tope de importes (igual que cuentas y metas)
 const HORIZON_DAYS = 60; // M11 mira hasta 60 días desde hoy
 const TYPES = ['income', 'expense', 'transfer'];
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -39,7 +40,7 @@ class RecurringService {
     if (body.description.trim().length > 120) throw httpError('La descripción admite hasta 120 caracteres.', 400, 'description');
     if (!TYPES.includes(body.type)) throw httpError('El tipo debe ser income, expense o transfer.', 400, 'type');
     const amount = Number(body.amount);
-    if (typeof body.amount === 'boolean' || body.amount === '' || body.amount === null || !Number.isFinite(amount) || round2(amount) <= 0 || amount > 1e12) {
+    if (typeof body.amount === 'boolean' || body.amount === '' || body.amount === null || !Number.isFinite(amount) || round2(amount) <= 0 || amount > MAX_AMOUNT) {
       throw httpError('El monto debe ser un número mayor a 0.', 400, 'amount');
     }
     const day = Number(body.day_of_month);
@@ -145,7 +146,7 @@ class RecurringService {
     let amount = t.amount;
     if (body.amount !== undefined && body.amount !== null && body.amount !== '') {
       amount = Number(body.amount);
-      if (typeof body.amount === 'boolean' || !Number.isFinite(amount) || round2(amount) <= 0) throw httpError('El monto debe ser un número mayor a 0.', 400, 'amount');
+      if (typeof body.amount === 'boolean' || !Number.isFinite(amount) || round2(amount) <= 0 || amount > MAX_AMOUNT) throw httpError('El monto debe ser un número mayor a 0 y de hasta 1.000.000.000.000.', 400, 'amount');
       amount = round2(amount);
     }
     const today = this._today(userId, now);

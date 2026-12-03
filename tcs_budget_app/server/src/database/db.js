@@ -1,7 +1,7 @@
 const Database = require('better-sqlite3');
 const path = require('path');
 const fs = require('fs');
-const { normalizeDates, addRateColumns, addAccounts, addCategories, addRecurring, addGoals } = require('./migrations');
+const { normalizeDates, addRateColumns, addAccounts, addCategories, addRecurring, addGoals, addFxThreshold } = require('./migrations');
 
 // Crea o abre la base de datos en un archivo local
 const dbPath = process.env.TCS_DB_PATH || path.join(__dirname, 'budget.db');
@@ -107,6 +107,14 @@ if (db.pragma('user_version', { simple: true }) < 7) {
   db.transaction(() => {
     addGoals(db);
     db.pragma('user_version = 7');
+  })();
+}
+
+// Corte 12: umbral de tipo de cambio USD (user_version 8). Solo añade una columna.
+if (db.pragma('user_version', { simple: true }) < 8) {
+  db.transaction(() => {
+    addFxThreshold(db);
+    db.pragma('user_version = 8');
   })();
 }
 

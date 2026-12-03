@@ -105,8 +105,9 @@ async function refresh() {
 
 function getRates(base = 'USD') {
   base = base.toUpperCase();
+  if (!SYMBOLS.includes(base)) throw Object.assign(new Error(`Moneda no soportada: ${base}`), { status: 400 });
   if (!current) throw new Error('Tasas aún no disponibles');
-  if (!current.rates[base]) throw new Error(`Moneda no soportada: ${base}`);
+  if (!current.rates[base]) throw Object.assign(new Error(`Moneda no soportada: ${base}`), { status: 400 });
 
   return {
     base,
@@ -132,8 +133,9 @@ function convert(amount, from, to = 'PEN') {
   from = from.toUpperCase();
   to = to.toUpperCase();
   if (from === to) return parseFloat(amount);
+  if (!SYMBOLS.includes(from) || !SYMBOLS.includes(to)) throw Object.assign(new Error('Moneda no soportada'), { status: 400 });
   if (!current) throw new Error('Tasas aún no disponibles');
-  if (!current.rates[from] || !current.rates[to]) throw new Error('Moneda no soportada');
+  if (!current.rates[from] || !current.rates[to]) throw Object.assign(new Error('Moneda no soportada'), { status: 400 });
   return parseFloat(amount) * cross(current.rates, from, to);
 }
 
@@ -340,7 +342,7 @@ const backfillUserBounded = (userId, ms = 2500) => Promise.race([
   new Promise((resolve) => setTimeout(resolve, ms).unref())
 ]);
 
-function startBroadcast(io) {
+function startBroadcast(io, onRefresh) {
   const emitAll = () => {
     SYMBOLS.forEach((base) => {
       const payload = { ...getRates(base), timestamp: new Date().toLocaleTimeString() };
@@ -353,6 +355,7 @@ function startBroadcast(io) {
     try {
       await refresh();
       emitAll();
+      try { onRefresh?.(); } catch (err) { console.warn('ratesService: onRefresh falló:', err.message); } // C12.2
       retryEstimated().catch(() => {}); // R0: cada refresco del ticker reintenta fechas estimadas
     } catch (err) {
       // Si falla, seguimos con la última tasa buena en caché.

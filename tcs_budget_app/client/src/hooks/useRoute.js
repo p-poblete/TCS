@@ -3,7 +3,7 @@ import { parsePeriod, periodSearch } from '../utils/period';
 
 // Router mínimo sobre la History API (sin dependencias). Rutas: «/», «/movimientos», «/cuentas», «/herramientas».
 // El período global vive en la query (?p=2026-11 o ?from&to) y se conserva al navegar y con «atrás».
-const ROUTES = ['/', '/movimientos', '/cuentas', '/presupuesto', '/calendario', '/metas', '/informes', '/herramientas'];
+const ROUTES = ['/', '/movimientos', '/cuentas', '/presupuesto', '/calendario', '/metas', '/divisas', '/informes', '/herramientas'];
 
 const normalize = (pathname) => {
   const clean = pathname.replace(/\/+$/, '') || '/';

@@ -7,6 +7,7 @@ const dates = require('../utils/dates');
 
 const httpError = (message, status, field) => Object.assign(new Error(message), { status, ...(field ? { field } : {}) });
 const round2 = (n) => Math.round(n * 100) / 100;
+const MAX_AMOUNT = 1e12;
 const cents = (n) => Math.round(n * 100);
 
 class GoalService {
@@ -25,7 +26,7 @@ class GoalService {
   }
 
   _target(raw) {
-    if (typeof raw === 'boolean' || raw === '' || raw === null || raw === undefined || !Number.isFinite(Number(raw)) || Number(raw) <= 0) throw httpError('La meta debe ser un monto mayor que 0.', 400, 'target');
+    if (typeof raw === 'boolean' || raw === '' || raw === null || raw === undefined || !Number.isFinite(Number(raw)) || Number(raw) <= 0 || Number(raw) > MAX_AMOUNT) throw httpError('La meta debe ser un monto mayor que 0 y menor o igual a 1.000.000.000.000.', 400, 'target');
     return round2(Number(raw));
   }
 
@@ -36,7 +37,7 @@ class GoalService {
   }
 
   _amount(raw) {
-    if (typeof raw === 'boolean' || raw === '' || raw === null || raw === undefined || !Number.isFinite(Number(raw)) || Number(raw) <= 0) throw httpError('El monto debe ser mayor que 0.', 400, 'amount');
+    if (typeof raw === 'boolean' || raw === '' || raw === null || raw === undefined || !Number.isFinite(Number(raw)) || Number(raw) <= 0 || Number(raw) > MAX_AMOUNT) throw httpError('El monto debe ser mayor que 0 y menor o igual a 1.000.000.000.000.', 400, 'amount');
     return round2(Number(raw));
   }
 

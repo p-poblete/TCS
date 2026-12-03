@@ -16,6 +16,7 @@ import AccountsView from './views/AccountsView';
 import ReportsView from './views/ReportsView';
 import CalendarView from './views/CalendarView';
 import GoalsView from './views/GoalsView';
+import FxView from './views/FxView';
 import BudgetView, { ReexpressOffer } from './views/BudgetView';
 import AlertBell from './components/AlertBell';
 import OfflineBanner from './components/OfflineBanner';
@@ -23,7 +24,7 @@ import { Box } from './components/kit';
 import { useRoute } from './hooks/useRoute';
 import PeriodBar from './components/PeriodBar';
 import { isMonthRange, localDay, periodSearch } from './utils/period';
-import { authFetch, clearSession, getSession, LOGOUT_EVENT } from './services/authService';
+import { authFetch, safeFetch, clearSession, getSession, LOGOUT_EVENT } from './services/authService';
 import { reconnectSocket, socket } from './services/socketService';
 import es from './locales/es.json';
 import en from './locales/en.json';
@@ -382,7 +383,7 @@ function Budget({ user, onLogout }) {
   const pendingRef = useRef(new Map()); // id -> { timer, token }
 
   const sendDelete = (id, token, keepalive = false) =>
-    fetch(`${API_URL}/transactions/${id}`, {
+    safeFetch(`${API_URL}/transactions/${id}`, {
       method: 'DELETE',
       headers: token ? { Authorization: `Bearer ${token}` } : {},
       keepalive
@@ -515,6 +516,10 @@ function Budget({ user, onLogout }) {
     const matchesType = filterType === 'all' || tItem.type === filterType;
     return matchesSearch && matchesType;
   });
+
+  // E.7: durante la ventana de deshacer se ocultan ambos lados de una transferencia (mismo transferId)
+  const hiddenTransferIds = new Set(allRows.filter((tx) => tx.transferId && pendingIds.includes(tx.id)).map((tx) => tx.transferId));
+  const isHidden = (tx) => pendingIds.includes(tx.id) || Boolean(tx.transferId && hiddenTransferIds.has(tx.transferId));
 
   const onTransferDone = (data, { from, to }) => {
     setShowTransfer(false);
@@ -716,7 +721,7 @@ function Budget({ user, onLogout }) {
           meta={t('history.showing', { count: filteredTransactions.length, total: allRows.length })}
         >
           <TransactionTable
-            transactions={filteredTransactions.filter((tx) => !pendingIds.includes(tx.id))}
+            transactions={filteredTransactions.filter((tx) => !isHidden(tx))}
             activeCurrency={summary.currency}
             onEdit={startEdit}
             onDelete={requestDelete}
@@ -777,7 +782,7 @@ function Budget({ user, onLogout }) {
           </div>
         )}
 
-        {path !== '/herramientas' && path !== '/cuentas' && path !== '/metas' && <PeriodBar period={period} setPeriod={setPeriod} t={t} locale={locale} />}
+        {path !== '/herramientas' && path !== '/cuentas' && path !== '/metas' && path !== '/divisas' && <PeriodBar period={period} setPeriod={setPeriod} t={t} locale={locale} />}
 
         {path === '/' && (
           <SummaryView
@@ -812,6 +817,9 @@ function Budget({ user, onLogout }) {
             accounts={accounts} version={version} t={t} locale={locale}
             request={(route, init) => authFetch(`${API_URL}${route}`, init)} onChanged={() => { fetchAccounts(); fetchBalances(); fetchAlerts(); }}
           />
+        )}
+        {path === '/divisas' && (
+          <FxView t={t} locale={locale} request={(route, init) => authFetch(`${API_URL}${route}`, init)} onChanged={fetchAlerts} />
         )}
         {path === '/informes' && (
           <ReportsView

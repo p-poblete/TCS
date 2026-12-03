@@ -15,7 +15,7 @@ const handle = (action, status = 200) => async (req, res) => {
 const reevaluate = (req) => alertService.evaluateInBackground(req.user.id, { io: req.app.get('io') });
 
 class GoalController {
-  list = handle(async (req) => { await reevaluate(req); return goalService.list(req.user.id); });
+  list = handle(async (req) => goalService.list(req.user.id));
   create = handle(async (req) => { const g = goalService.create(req.user.id, req.body); await reevaluate(req); return g; }, 201);
   update = handle(async (req) => { const g = goalService.update(req.user.id, req.params.id, req.body); await reevaluate(req); return g; });
   remove = handle(async (req) => goalService.remove(req.user.id, req.params.id));

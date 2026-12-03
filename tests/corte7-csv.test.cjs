@@ -8,7 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const temp = mkdtempSync(path.join(os.tmpdir(), 'tcs-c7-'));
-const PORT = 5800 + Math.floor(Math.random() * 90);
+const PORT = require('./helpers/port.cjs').pickPort(8);
 const BASE = `http://127.0.0.1:${PORT}/api`;
 const CONTROL = path.join(temp, 'fx.json');
 let server;

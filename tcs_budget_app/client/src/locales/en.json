@@ -109,6 +109,10 @@
       "goalOverdue": {
         "title": "Goal overdue: {{name}}",
         "body": "It was due {{deadline}} with {{effective}} of {{target}}."
+      },
+      "fxThreshold": {
+        "title": "Dollar at your threshold",
+        "body": "The dollar reached {{rate}} on {{date}} (threshold {{threshold}})."
       }
     }
   },
@@ -130,7 +134,8 @@
     "budget": "Budget",
     "reports": "Reports",
     "calendar": "Calendar",
-    "goals": "Goals"
+    "goals": "Goals",
+    "fx": "Currencies"
   },
   "summary": {
     "subtitle": "Your income, expenses and the 50/30/20 split.",
@@ -260,6 +265,28 @@
     "offline": "Offline: showing the last saved version. Changes are not saved until you reconnect."
   },
   "fx": {
+    "subtitle": "Weekly USD/PEN candles built from the stored daily closes.",
+    "candlesTitle": "USD/PEN weekly",
+    "candlesAria": "Weekly candles of the dollar in soles",
+    "loadError": "Could not load the candles.",
+    "empty": "There are no stored rates for this range yet. They appear as entries in other currencies are recorded or the ticker publishes them.",
+    "latest": "Last close {{date}}",
+    "partialNote": "Dashed candles are partial weeks: they have few closes or the week is not over.",
+    "thWeek": "Week",
+    "thOpen": "Open",
+    "thClose": "Close",
+    "thHigh": "High",
+    "thLow": "Low",
+    "thDays": "Closes",
+    "partial": "partial",
+    "alertTitle": "\"USD ≥ X\" alert",
+    "alertLabel": "Notify me when the dollar reaches (PEN)",
+    "alertHint": "You get an alert when the day's rate crosses this value. Empty = no alert.",
+    "alertSave": "Save threshold",
+    "alertSaved": "Threshold saved.",
+    "alertCleared": "Alert turned off.",
+    "alertSaveError": "Could not save the threshold.",
+    "errThreshold": "Enter a number above 0 and up to 1000 (max. 4 decimals).",
     "estimated": "Some figures use a rate from another date (estimated).",
     "unavailable": "No exchange rate available: figures are shown in PEN."
   },
@@ -314,7 +341,8 @@
     "lowBalanceHint": "We warn you if projected liquidity (cash and bank accounts) drops below this amount in the next 14 days.",
     "lowBalanceLabel": "Threshold ({{currency}})",
     "lowBalanceSave": "Save threshold",
-    "lowBalanceSaved": "Threshold saved."
+    "lowBalanceSaved": "Threshold saved.",
+    "errKindGoals": "An account with goals cannot become a credit account: delete or move its goals first."
   },
   "reconcile": {
     "title": "Reconcile “{{name}}”",

@@ -8,7 +8,7 @@ const path = require('node:path');
 const { io: ioClient } = require('../tcs_budget_app/client/node_modules/socket.io-client');
 
 const temp = mkdtempSync(path.join(os.tmpdir(), 'tcs-c0-'));
-const PORT = 4700 + Math.floor(Math.random() * 200);
+const PORT = require('./helpers/port.cjs').pickPort(0);
 const BASE = `http://127.0.0.1:${PORT}/api`;
 let server;
 after(() => { server?.kill(); rmSync(temp, { recursive: true, force: true }); });

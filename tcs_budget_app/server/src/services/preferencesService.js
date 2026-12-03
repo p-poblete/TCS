@@ -51,6 +51,18 @@ class PreferencesService {
       }
       patch.low_balance_threshold = Math.round(n * 100) / 100;
     }
+    // C12.2: umbral «USD ≥ X» en PEN por USD (null o '' lo quita); > 0 y como máximo 1000
+    if (body.usd_alert_threshold !== undefined) {
+      if (body.usd_alert_threshold === null || body.usd_alert_threshold === '') {
+        patch.fx_usd_threshold = 0;
+      } else {
+        const n = Number(body.usd_alert_threshold);
+        if (typeof body.usd_alert_threshold === 'boolean' || !Number.isFinite(n) || n <= 0 || n > 1000) {
+          throw httpError('El umbral de USD debe ser un número mayor que 0 y como máximo 1000.', 400, 'usd_alert_threshold');
+        }
+        patch.fx_usd_threshold = Math.round(n * 10000) / 10000;
+      }
+    }
     const before = userRepository.getBaseCurrency(userId);
     const prefs = userRepository.setPreferences(userId, patch);
     // R0 (volumen): al cambiar de divisa principal se rellenan las fechas que faltan en lote

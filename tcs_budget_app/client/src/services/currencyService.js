@@ -2,11 +2,13 @@
 // Ya no consulta Frankfurter directamente (esa API no soporta PEN):
 // ahora lee del backend, que es la única fuente de tasas de la app.
 
+import { safeFetch } from './authService';
+
 const API_URL = 'http://localhost:4000/api';
 
 export const fetchExchangeRatesWithTrend = async (baseCurrency = 'USD') => {
   try {
-    const res = await fetch(`${API_URL}/rates/${baseCurrency.toUpperCase()}`);
+    const res = await safeFetch(`${API_URL}/rates/${baseCurrency.toUpperCase()}`);
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
       throw new Error(body.error || `Error HTTP ${res.status}`);
@@ -38,7 +40,7 @@ export const convertCurrency = async (amount, fromCurrency, toCurrency = 'PEN') 
     to: toCurrency
   });
 
-  const res = await fetch(`${API_URL}/convert?${params}`);
+  const res = await safeFetch(`${API_URL}/convert?${params}`);
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new Error(body.error || 'Error en la conversión de moneda');

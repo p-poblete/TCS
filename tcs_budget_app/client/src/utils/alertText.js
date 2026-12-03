@@ -31,6 +31,7 @@ export function alertLink(alert) {
   if (r.type === 'low_balance') return { path: '/calendario', search: `?p=${r.params.date.slice(0, 7)}` };
   if (r.type === 'payment_due') return { path: '/calendario', search: `?p=${r.params.due.slice(0, 7)}` };
   if (r.type === 'goal_overdue') return { path: '/metas', search: '' };
+  if (r.type === 'fx_threshold') return { path: '/divisas', search: '' };
   if (r.type === 'estimated_rate') return { path: '/movimientos', search: `?from=${r.params.date}&to=${r.params.date}` };
   return null;
 }
@@ -71,6 +72,10 @@ export function composeAlert(alert, lang, dictionaries) {
     if (rec.type === 'goal_overdue') {
       const g = dict.types.goalOverdue;
       return { title: fill(g.title, { name: rec.params.name }), message: fill(g.body, { deadline: rec.params.deadline, effective: money(rec.params.effective), target: money(rec.params.target) }) };
+    }
+    if (rec.type === 'fx_threshold') {
+      const rate = (n) => Number(n).toLocaleString(localeOf(lang), { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+      return { title: dict.types.fxThreshold.title, message: fill(dict.types.fxThreshold.body, { rate: rate(rec.params.rate), threshold: rate(rec.params.threshold), date: rec.params.date }) };
     }
     if (rec.type === 'estimated_rate') {
       return { title: dict.types.estimatedRate.title, message: fill(dict.types.estimatedRate.body, { date: rec.params.date }) };

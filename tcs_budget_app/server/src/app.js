@@ -9,6 +9,7 @@ const preferencesController = require('./controllers/preferencesController');
 const accountController = require('./controllers/accountController');
 const transferController = require('./controllers/transferController');
 const categoryController = require('./controllers/categoryController');
+const fxController = require('./controllers/fxController');
 const alertController = require('./controllers/alertController');
 const recurringController = require('./controllers/recurringController');
 const goalController = require('./controllers/goalController');
@@ -51,7 +52,7 @@ io.use((socket, next) => {
     socket.data.user = authService.verifyToken(token);
     return next();
   } catch (err) {
-    return next(new Error(err.message));
+    return next(new Error(err.status ? err.message : 'Token inválido'));
   }
 });
 
@@ -94,7 +95,7 @@ io.on('connection', (socket) => {
 });
 
 // 5. TASAS DE CAMBIO REALES (consulta al proveedor cada 10 min y emite por WebSocket)
-rates.startBroadcast(io);
+rates.startBroadcast(io, () => alertService.evaluateFxUsers(io)); // C12.2: cada refresco puede cruzar un umbral «USD ≥ X»
 
 // 6. RUTAS DE LA API REST
 // Autenticación (públicas: registro y login; /me exige token)
@@ -144,6 +145,9 @@ app.get('/api/alerts', authenticate, (req, res) => alertController.list(req, res
 app.post('/api/alerts/read-all', authenticate, (req, res) => alertController.readAll(req, res));
 app.post('/api/alerts/:id/read', authenticate, (req, res) => alertController.read(req, res));
 
+// Divisas (C12.1): velas semanales USD/PEN con los cierres diarios de fx_rates
+app.get('/api/fx/candles', authenticate, (req, res) => fxController.getCandles(req, res));
+
 // Recurrentes (R10): plantillas y su confirmación u omisión mes a mes
 app.get('/api/recurring', authenticate, (req, res) => recurringController.list(req, res));
 app.post('/api/recurring', authenticate, (req, res) => recurringController.create(req, res));
@@ -165,7 +169,7 @@ app.get('/api/rates/:base', (req, res) => {
   try {
     res.json(rates.getRates(req.params.base));
   } catch (err) {
-    res.status(503).json({ error: err.message });
+    res.status(err.status || 503).json({ error: err.status ? err.message : 'Servicio no disponible' });
   }
 });
 
@@ -182,7 +186,7 @@ app.get('/api/convert', (req, res) => {
     const result = rates.convert(value, from, to);
     res.json({ amount: value, from: from.toUpperCase(), to: to.toUpperCase(), result });
   } catch (err) {
-    res.status(503).json({ error: err.message });
+    res.status(err.status || 503).json({ error: err.status ? err.message : 'Servicio no disponible' });
   }
 });
 

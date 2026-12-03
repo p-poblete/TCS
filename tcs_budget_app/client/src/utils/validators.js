@@ -1,4 +1,4 @@
-import { isValidDay, localDay } from './period';
+import { isValidDay, localDay } from './period.js';
 
 /**
  * Expresiones Regulares para validación de entrada
@@ -72,6 +72,14 @@ export const validateTransferForm = (form, from, to) => {
   if (from && to && from.currency !== to.currency && !/^(?!0(\.0{1,2})?$)\d+(\.\d{1,2})?$/.test(String(form.to_amount ?? '').trim())) errors.to_amount = 'transfer.errReceived';
   if (!isValidDay(form.date) || form.date > localDay()) errors.date = 'form.futureDate';
   return { isValid: Object.keys(errors).length === 0, errors };
+};
+
+// C12.2: umbral «USD ≥ X» (PEN por USD): número > 0 y como máximo 1000, hasta 4 decimales. Vacío = sin alerta.
+export const validateUsdThreshold = (value) => {
+  const v = String(value ?? '').trim();
+  if (v === '') return null;
+  if (!/^\d+(\.\d{1,4})?$/.test(v) || Number(v) <= 0 || Number(v) > 1000) return 'fx.errThreshold';
+  return null;
 };
 
 // R7: importes del presupuesto (límite mensual > 0; ingreso planificado ≥ 0), con hasta 2 decimales.

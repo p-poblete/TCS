@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 
 const PAD = { top: 18, right: 4, bottom: 20, left: 4 };
 
-// Velas mensuales de la liquidez M4 (S5): apertura, cierre, máximo y mínimo ya calculados por el servidor.
+// Velas de la liquidez M4 (S5) o del tipo de cambio (corte 12): apertura, cierre, máximo y mínimo ya calculados por el servidor.
+// Una vela con `partial` (período incompleto) dibuja el cuerpo punteado.
 // Color por sentido (subida/bajada) y además forma (cuerpo relleno o hueco), no solo color.
 // Foco con teclado: flechas recorren las velas.
 export function CandleChart({ candles = [], height = 200, formatValue, formatAxis, formatMonth, ariaLabel, hint }) {
@@ -63,7 +64,7 @@ export function CandleChart({ candles = [], height = 200, formatValue, formatAxi
             const top = y(Math.max(k.open, k.close));
             const bodyH = Math.max(2, Math.abs(y(k.open) - y(k.close)));
             return (
-              <g key={k.month} className={`cd ${up ? 'up' : 'dn'}${i === at && active !== null ? ' on' : ''}`}>
+              <g key={k.month} className={`cd ${up ? 'up' : 'dn'}${k.partial ? ' pt' : ''}${i === at && active !== null ? ' on' : ''}`}>
                 <line x1={cx(i)} x2={cx(i)} y1={y(k.high)} y2={y(k.low)} className="wk" />
                 <rect x={cx(i) - bw / 2} y={top} width={bw} height={bodyH} rx="1.5" className="bd" />
               </g>

@@ -306,7 +306,7 @@ class BudgetService {
     let activeCurrency = (targetCurrency || userRepository.getBaseCurrency(userId)).toUpperCase();
 
     if (!rates.SYMBOLS.includes(activeCurrency)) {
-      throw new Error(`Moneda no soportada: ${activeCurrency}.`);
+      throw httpError(`Moneda no soportada: ${activeCurrency}.`, 400);
     }
 
     // R0/R1: cada movimiento aporta su monto en PEN convertido con la tasa PEN→divisa de su

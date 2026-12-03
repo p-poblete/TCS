@@ -9,7 +9,7 @@ const path = require('node:path');
 const { io: ioClient } = require('../tcs_budget_app/client/node_modules/socket.io-client');
 
 const temp = mkdtempSync(path.join(os.tmpdir(), 'tcs-c5-'));
-const PORT = 5600 + Math.floor(Math.random() * 90);
+const PORT = require('./helpers/port.cjs').pickPort(6);
 const BASE = `http://127.0.0.1:${PORT}/api`;
 const CONTROL = path.join(temp, 'fx.json');
 let server;
@@ -23,7 +23,9 @@ const call = (method, route, body, token) => fetch(BASE + route, {
 }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) }));
 const todayLima = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date());
 const shift = (s, n) => new Date(Date.parse(`${s}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
-const T = todayLima();
+// E.5: el aviso de ahorro bajo no salta antes del día 8; «hoy» se fija al 15 si el día real es anterior.
+const realToday = todayLima();
+const T = Number(realToday.slice(8)) < 8 ? `${realToday.slice(0, 8)}15` : realToday;
 const MONTH = T.slice(0, 7);
 const monthsBack = (n) => { const [y, m] = MONTH.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 - n, 1)); return d.toISOString().slice(0, 7); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -50,8 +52,8 @@ const connect = (token) => new Promise((resolve, reject) => {
 
 test('arranque', async () => {
   writeFileSync(CONTROL, JSON.stringify({ defaultPen: 4 }));
-  server = spawn(process.execPath, ['-r', path.join(__dirname, 'helpers/fx-sim.cjs'), path.join(__dirname, '../tcs_budget_app/server/src/app.js')], {
-    env: { ...process.env, TCS_PORT: String(PORT), TCS_DB_PATH: path.join(temp, 'api.db'), JWT_SECRET: 'secreto-c5', TCS_FX_CONTROL: CONTROL, TCS_FX_RETRY_MS: '0' },
+  server = spawn(process.execPath, ['-r', path.join(__dirname, 'helpers/fx-sim.cjs'), '-r', path.join(__dirname, 'helpers/clock-sim.cjs'), path.join(__dirname, '../tcs_budget_app/server/src/app.js')], {
+    env: { ...process.env, TCS_PORT: String(PORT), TCS_DB_PATH: path.join(temp, 'api.db'), JWT_SECRET: 'secreto-c5', TCS_FX_CONTROL: CONTROL, TCS_FX_RETRY_MS: '0', TCS_NOW: `${T}T17:00:00Z` },
     stdio: 'ignore'
   });
   let up = false;

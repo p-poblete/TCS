@@ -7,7 +7,8 @@ const path = require('node:path');
 const shift = (s, n) => new Date(Date.parse(`${s}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 
 // `today` (YYYY-MM-DD): el día local de Lima que verá el servidor (se fija a las 12:00 locales = 17:00 UTC).
-function suite(tag, today, port) {
+function suite(tag, today) { // el puerto se elige libre en 6200-6289
+  const port = require('./port.cjs').pickPort(tag);
   const temp = mkdtempSync(path.join(os.tmpdir(), `tcs-${tag}-`));
   const base = `http://127.0.0.1:${port}/api`;
   const control = path.join(temp, 'fx.json');
@@ -34,7 +35,7 @@ function suite(tag, today, port) {
     await call('POST', '/auth/register', { username: name, password: 'clave-segura-1' });
     return (await call('POST', '/auth/login', { username: name, password: 'clave-segura-1' })).body.token;
   };
-  return { call, start, stop, login, dbPath: path.join(temp, 'api.db') };
+  return { call, start, stop, login, url: `http://127.0.0.1:${port}`, dbPath: path.join(temp, 'api.db') };
 }
 
 module.exports = { suite, shift };

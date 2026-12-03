@@ -10,9 +10,9 @@ function publicBody(error) {
 }
 
 /** Envía el error como JSON. `fallback` es el estado para errores inesperados (500 por defecto). */
-function sendError(res, error, fallback = 500) {
+function sendError(res, error, fallback = 500, extra = {}) {
   if (!error.status) console.error('Error inesperado:', error);
-  return res.status(error.status || fallback).json(publicBody(error));
+  return res.status(error.status || fallback).json({ ...publicBody(error), ...(error.status ? extra : {}) });
 }
 
 module.exports = { sendError, publicBody, GENERIC };

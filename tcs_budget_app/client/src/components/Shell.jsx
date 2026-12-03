@@ -8,6 +8,7 @@ const SECTIONS = [
   { path: '/presupuesto', key: 'budget', icon: 'budget' },
   { path: '/calendario', key: 'calendar', icon: 'calendar' },
   { path: '/metas', key: 'goals', icon: 'goal' },
+  { path: '/divisas', key: 'fx', icon: 'fx' },
   { path: '/informes', key: 'reports', icon: 'reports' },
   { path: '/herramientas', key: 'tools', icon: 'tools' }
 ];

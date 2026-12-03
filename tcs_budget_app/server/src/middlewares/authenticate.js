@@ -12,6 +12,6 @@ module.exports = function authenticate(req, res, next) {
     return next();
   } catch (err) {
     res.set('WWW-Authenticate', 'Bearer error="invalid_token"');
-    return res.status(err.status || 401).json({ error: err.message });
+    return res.status(err.status || 401).json({ error: err.status ? err.message : 'Token inválido' });
   }
 };

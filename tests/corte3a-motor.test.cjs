@@ -34,7 +34,7 @@ test('la migración v3 es idempotente, conserva datos y rellena fx_rate de filas
   assert.equal(old.prepare('SELECT base_currency FROM users').get().base_currency, 'PEN');
   // una inserción del contrato anterior (sin columnas nuevas) sigue siendo válida
   old.prepare('INSERT INTO transactions (description, amount, original_amount, currency, type, category, date, user_id) VALUES (?,?,?,?,?,?,?,?)').run('c', 1, 1, 'PEN', 'income', 'savings', 'x', 1);
-  assert.equal(db.pragma('user_version', { simple: true }), 7);
+  assert.equal(db.pragma('user_version', { simple: true }), 8);
   old.close();
 });
 

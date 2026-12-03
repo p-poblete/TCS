@@ -18,7 +18,7 @@ class BudgetController {
       alertService.evaluateInBackground(req.user.id, { io: req.app.get('io'), months: [...new Set(imported.map((t) => alertService.monthOfDate(t.date)).filter(Boolean))] });
       return res.status(201).json({ imported: imported.length });
     } catch (error) {
-      return res.status(error.status || 400).json({ error: error.message, ...(error.field ? { field: error.field } : {}), ...(error.row ? { row: error.row } : {}) });
+      return sendError(res, error, 400, error.row ? { row: error.row } : {});
     }
   }
 
@@ -27,7 +27,7 @@ class BudgetController {
     try {
       return res.json(budgetService.previewImport(req.user.id, req.body?.transactions, { defaultAccountId: req.body?.default_account_id }));
     } catch (error) {
-      return res.status(error.status || 400).json({ error: error.message, ...(error.field ? { field: error.field } : {}), ...(error.row ? { row: error.row } : {}) });
+      return sendError(res, error, 400, error.row ? { row: error.row } : {});
     }
   }
 
@@ -97,7 +97,7 @@ class BudgetController {
       });
     } catch (error) {
       // Retorna 400 Bad Request si falla alguna regla de validación del Service
-      return res.status(error.status || 400).json({ error: error.message });
+      return sendError(res, error);
     }
   }
 
@@ -111,7 +111,7 @@ class BudgetController {
       alertService.evaluateInBackground(req.user.id, { io: req.app.get('io'), months: [alertService.monthOfDate(updated.date)].filter(Boolean) });
       res.status(200).json(updated);
     } catch (err) {
-      res.status(err.status || 400).json({ error: err.message });
+      sendError(res, err);
     }
   }
 
@@ -123,7 +123,7 @@ class BudgetController {
       const result = budgetService.deleteTransaction(req.user.id, req.params.id);
       res.status(200).json({ success: true, ...result });
     } catch (err) {
-      res.status(err.status || 400).json({ error: err.message });
+      sendError(res, err);
     }
   }
 }

@@ -109,6 +109,10 @@
       "goalOverdue": {
         "title": "Meta vencida: {{name}}",
         "body": "Venció el {{deadline}} con {{effective}} de {{target}}."
+      },
+      "fxThreshold": {
+        "title": "Dólar en tu umbral",
+        "body": "El dólar llegó a {{rate}} el {{date}} (umbral {{threshold}})."
       }
     }
   },
@@ -130,7 +134,8 @@
     "budget": "Presupuesto",
     "reports": "Informes",
     "calendar": "Calendario",
-    "goals": "Metas"
+    "goals": "Metas",
+    "fx": "Divisas"
   },
   "summary": {
     "subtitle": "Tus ingresos, gastos y el reparto 50/30/20.",
@@ -260,6 +265,28 @@
     "offline": "Sin conexión: se muestra la última versión guardada. Los cambios no se guardan hasta que vuelvas a conectarte."
   },
   "fx": {
+    "subtitle": "Velas semanales USD/PEN con los cierres diarios guardados.",
+    "candlesTitle": "USD/PEN semanal",
+    "candlesAria": "Velas semanales del dólar en soles",
+    "loadError": "No se pudieron cargar las velas.",
+    "empty": "Aún no hay tasas guardadas para este rango. Aparecen a medida que se registran movimientos en otras divisas o el ticker las publica.",
+    "latest": "Último cierre {{date}}",
+    "partialNote": "Las velas punteadas son semanas parciales: tienen pocos cierres o la semana no ha terminado.",
+    "thWeek": "Semana",
+    "thOpen": "Apertura",
+    "thClose": "Cierre",
+    "thHigh": "Máximo",
+    "thLow": "Mínimo",
+    "thDays": "Cierres",
+    "partial": "parcial",
+    "alertTitle": "Alerta «USD ≥ X»",
+    "alertLabel": "Avisarme cuando el dólar llegue a (PEN)",
+    "alertHint": "Recibirás una alerta cuando la tasa del día cruce este valor. Vacío = sin alerta.",
+    "alertSave": "Guardar umbral",
+    "alertSaved": "Umbral guardado.",
+    "alertCleared": "Alerta desactivada.",
+    "alertSaveError": "No se pudo guardar el umbral.",
+    "errThreshold": "Escribe un número mayor que 0 y de hasta 1000 (máx. 4 decimales).",
     "estimated": "Algunas cifras usan una tasa de otra fecha (estimadas).",
     "unavailable": "No hay tipo de cambio disponible: se muestran cifras en PEN."
   },
@@ -314,7 +341,8 @@
     "lowBalanceHint": "Te avisamos si la liquidez prevista (efectivo y bancos) baja de este monto en los próximos 14 días.",
     "lowBalanceLabel": "Umbral ({{currency}})",
     "lowBalanceSave": "Guardar umbral",
-    "lowBalanceSaved": "Umbral guardado."
+    "lowBalanceSaved": "Umbral guardado.",
+    "errKindGoals": "No se puede cambiar a crédito una cuenta con metas: elimínalas o muévelas antes."
   },
   "reconcile": {
     "title": "Conciliar «{{name}}»",

@@ -8,7 +8,7 @@ const path = require('node:path');
 const Database = require('../tcs_budget_app/server/node_modules/better-sqlite3');
 
 const temp = mkdtempSync(path.join(os.tmpdir(), 'tcs-c3a-'));
-const PORT = 5100 + Math.floor(Math.random() * 90);
+const PORT = require('./helpers/port.cjs').pickPort(2);
 const BASE = `http://127.0.0.1:${PORT}/api`;
 const CONTROL = path.join(temp, 'fx.json');
 const DB = path.join(temp, 'api.db');

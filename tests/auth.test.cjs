@@ -11,7 +11,7 @@ const Database = require('../tcs_budget_app/server/node_modules/better-sqlite3')
 const { io: ioClient } = require('../tcs_budget_app/client/node_modules/socket.io-client');
 
 const SECRET = 'secreto-de-prueba-' + Date.now();
-const PORT = 6190; // fijo y libre (las demás suites usan 5xxx-6xxx), sin colisiones aleatorias
+const PORT = require('./helpers/port.cjs').pickPort(80); // rango 6200-6289, libre
 const BASE = `http://127.0.0.1:${PORT}/api`;
 const temp = mkdtempSync(path.join(os.tmpdir(), 'tcs-auth-'));
 let server;

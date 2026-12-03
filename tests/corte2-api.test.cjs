@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const temp = mkdtempSync(path.join(os.tmpdir(), 'tcs-c2api-'));
-const PORT = 4900 + Math.floor(Math.random() * 90);
+const PORT = require('./helpers/port.cjs').pickPort(1);
 const BASE = `http://127.0.0.1:${PORT}/api`;
 let server;
 let token;

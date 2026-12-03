@@ -241,4 +241,9 @@ function addGoals(db) {
   db.exec('CREATE INDEX IF NOT EXISTS idx_goals_user ON goals (user_id)');
 }
 
-module.exports = { normalizeDates, addRateColumns, addAccounts, addRecurring, addGoals, assignAccounts, addCategories, seedCategories, assignCategories, uncategorizedOf, GROUPS, UNCATEGORIZED };
+// Corte 12 (C12.2): umbral «USD ≥ X» (PEN por USD; 0 = sin alerta) en las preferencias. Solo añade una columna. Idempotente.
+function addFxThreshold(db) {
+  if (!hasColumn(db, 'users', 'fx_usd_threshold')) db.exec('ALTER TABLE users ADD COLUMN fx_usd_threshold REAL NOT NULL DEFAULT 0');
+}
+
+module.exports = { addFxThreshold, normalizeDates, addRateColumns, addAccounts, addRecurring, addGoals, assignAccounts, addCategories, seedCategories, assignCategories, uncategorizedOf, GROUPS, UNCATEGORIZED };

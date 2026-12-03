@@ -3,6 +3,27 @@ const API_URL = 'http://localhost:4000/api';
 const KEY = 'tcs-session';
 export const LOGOUT_EVENT = 'tcs:logout';
 
+// E.8: un fallo de red ("Failed to fetch") se convierte en un error con código `network` y mensaje en el
+// idioma guardado (el mismo `app-lang` que useLanguage). Las vistas pueden usar `err.code === 'network'`.
+const NETWORK_MESSAGES = {
+  es: 'No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.',
+  en: 'Could not reach the server. Check your connection and try again.'
+};
+export const isNetworkError = (err) => err?.code === 'network';
+function networkError() {
+  let lang = 'es';
+  try { lang = localStorage.getItem('app-lang') || 'es'; } catch { /* sin almacenamiento */ }
+  return Object.assign(new Error(NETWORK_MESSAGES[lang] || NETWORK_MESSAGES.es), { code: 'network' });
+}
+export async function safeFetch(url, options) {
+  try {
+    return await fetch(url, options);
+  } catch (err) {
+    if (err?.name === 'AbortError') throw err;
+    throw networkError();
+  }
+}
+
 export function getSession() {
   try {
     const session = JSON.parse(localStorage.getItem(KEY));
@@ -17,7 +38,7 @@ export function clearSession() {
 }
 
 async function post(route, body) {
-  const res = await fetch(`${API_URL}/auth/${route}`, {
+  const res = await safeFetch(`${API_URL}/auth/${route}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body)
@@ -41,7 +62,7 @@ export async function authFetch(url, options = {}) {
   const session = getSession();
   const headers = new Headers(options.headers);
   if (session) headers.set('Authorization', `Bearer ${session.token}`);
-  const res = await fetch(url, { ...options, headers });
+  const res = await safeFetch(url, { ...options, headers });
   if (res.status === 401) clearSession();
   return res;
 }

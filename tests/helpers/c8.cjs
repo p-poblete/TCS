@@ -14,7 +14,7 @@ const addMonths = (ym, n) => {
 
 function suite(tag, fx) {
   const temp = mkdtempSync(path.join(os.tmpdir(), `tcs-${tag}-`));
-  const port = 5900 + Math.floor(Math.random() * 90);
+  const port = require('./port.cjs').pickPort(tag);
   const base = `http://127.0.0.1:${port}/api`;
   const control = path.join(temp, 'fx.json');
   let server;

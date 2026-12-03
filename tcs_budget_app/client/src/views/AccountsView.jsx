@@ -118,6 +118,8 @@ export default function AccountsView({ accounts, baseCurrency, onChanged, reques
     try {
       const res = await request(path, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
       const data = await res.json().catch(() => ({}));
+      // E.1: el servidor rechaza pasar a crédito una cuenta con metas; el error va junto al campo Tipo
+      if (res.status === 409 && data.field === 'kind') { setErrors((prev) => ({ ...prev, kind: 'accounts.errKindGoals' })); return false; }
       if (!res.ok) throw new Error(data.error || 'Error');
       await onChanged();
       return true;
@@ -258,9 +260,11 @@ export default function AccountsView({ accounts, baseCurrency, onChanged, reques
             </div>
             <div>
               <label className="lbl" htmlFor="a-kind">{t('accounts.kind')}</label>
-              <select id="a-kind" className="inp w-full" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
+              <select id="a-kind" className={`${field(errors.kind)} w-full`} value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}
+                aria-invalid={Boolean(errors.kind)} aria-describedby={errors.kind ? 'a-kind-err' : undefined}>
                 {KINDS.map((k) => <option key={k} value={k}>{kindLabel(k)}</option>)}
               </select>
+              {errors.kind && <p id="a-kind-err" className="bad ferr">{t(errors.kind)}</p>}
             </div>
             <div>
               <label className="lbl" htmlFor="a-cur">{t('accounts.currency')}</label>

@@ -347,6 +347,7 @@ form select.inp { width: auto; min-width: 7.5rem; max-width: 100%; text-overflow
 .candle .cd.up .bd { fill: var(--ingreso); stroke: var(--ingreso); stroke-width: 1.5; }
 .candle .cd.dn .bd { fill: var(--surface); stroke: var(--gasto); stroke-width: 1.5; }
 .candle .cd.on .bd { stroke: var(--text); }
+.candle .cd.pt .bd { stroke-dasharray: 3 2; fill-opacity: .45; }
 .srs { margin-right: 8px; }
 .wf { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .wf-row { display: grid; grid-template-columns: minmax(84px, 30%) 1fr auto; align-items: center; gap: 8px; min-height: 28px; padding: 0 4px; border-radius: 6px; color: var(--text); text-decoration: none; font: 400 12px/16px var(--sans); }

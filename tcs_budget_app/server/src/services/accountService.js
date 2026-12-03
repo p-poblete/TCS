@@ -8,6 +8,7 @@ const goalRepository = require('../repositories/goalRepository');
 
 const KINDS = ['cash', 'bank', 'credit', 'savings'];
 const httpError = (message, status, field) => Object.assign(new Error(message), { status, ...(field ? { field } : {}) });
+const MAX_AMOUNT = 1e12;
 const round2 = (n) => Math.round(n * 100) / 100;
 
 class AccountService {
@@ -35,7 +36,7 @@ class AccountService {
   }
 
   _balance(raw) {
-    if (typeof raw === 'boolean' || raw === '' || raw === null || !Number.isFinite(Number(raw))) throw httpError('El saldo inicial debe ser un número.', 400, 'opening_balance');
+    if (typeof raw === 'boolean' || raw === '' || raw === null || !Number.isFinite(Number(raw)) || Math.abs(Number(raw)) > MAX_AMOUNT) throw httpError('El saldo inicial debe ser un número de hasta 1.000.000.000.000 en valor absoluto.', 400, 'opening_balance');
     return round2(Number(raw));
   }
 
@@ -70,7 +71,12 @@ class AccountService {
     }
     const patch = {};
     if (body.name !== undefined) patch.name = this._name(userId, body.name, account.id);
-    if (body.kind !== undefined) patch.kind = this._kind(body.kind);
+    if (body.kind !== undefined) {
+      patch.kind = this._kind(body.kind);
+      if (patch.kind === 'credit' && account.kind !== 'credit' && goalRepository.countOn(account.id) > 0) {
+        throw httpError('No se puede cambiar a crédito una cuenta con metas: elimínalas o muévelas antes.', 409, 'kind');
+      }
+    }
     if (body.opening_balance !== undefined) patch.opening_balance = this._balance(body.opening_balance);
     if (body.opening_date !== undefined) {
       patch.opening_date = this._openingDate(userId, body.opening_date);
@@ -97,8 +103,8 @@ class AccountService {
     if (account.archived) throw httpError('La cuenta está archivada: desarchívala para conciliarla.', 400);
     const tz = userRepository.getTimezone(userId);
     const today = dates.localDay(new Date(), tz);
-    if (typeof body.balance === 'boolean' || body.balance === '' || body.balance === null || body.balance === undefined || !Number.isFinite(Number(body.balance))) {
-      throw httpError('El saldo del banco debe ser un número.', 400, 'balance');
+    if (typeof body.balance === 'boolean' || body.balance === '' || body.balance === null || body.balance === undefined || !Number.isFinite(Number(body.balance)) || Math.abs(Number(body.balance)) > MAX_AMOUNT) {
+      throw httpError('El saldo del banco debe ser un número de hasta 1.000.000.000.000 en valor absoluto.', 400, 'balance');
     }
     const balance = round2(Number(body.balance));
     const day = body.date === undefined || body.date === null || body.date === '' ? today : body.date;

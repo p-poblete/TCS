@@ -17,7 +17,7 @@ const open = () => spawnSync(process.execPath, ['-e', `const db=require(${JSON.s
 const byGroup = (db) => db.prepare("SELECT category, ROUND(SUM(amount), 2) AS total FROM transactions WHERE kind = 'normal' AND type = 'expense' GROUP BY category ORDER BY category").all();
 
 test('C5.1: migración v4 → v5 con copia previa, «Sin categoría» por grupo y totales intactos', () => {
-  assert.equal(open().stdout.trim(), '7'); // crea el esquema actual
+  assert.equal(open().stdout.trim(), '8'); // crea el esquema actual
   // se devuelve a la versión 4: sin movimientos con category_id y con gastos de varios grupos
   const raw = new Database(DB);
   raw.pragma('user_version = 4');
@@ -32,7 +32,7 @@ test('C5.1: migración v4 → v5 con copia previa, «Sin categoría» por grupo 
   const before = byGroup(raw);
   raw.close();
 
-  assert.equal(open().stdout.trim(), '7');
+  assert.equal(open().stdout.trim(), '8');
   assert.ok(existsSync(`${DB}.pre-corte5.bak`), 'copia previa a la migración');
   const db = new Database(DB);
   assert.deepEqual(byGroup(db), before); // los totales por grupo no cambian
@@ -54,7 +54,7 @@ test('C5.1: migración v4 → v5 con copia previa, «Sin categoría» por grupo 
   const snapshot = JSON.stringify(db.prepare('SELECT * FROM categories ORDER BY id').all());
   db.pragma('user_version = 4');
   db.close();
-  assert.equal(open().stdout.trim(), '7');
+  assert.equal(open().stdout.trim(), '8');
   const again = new Database(DB, { readonly: true });
   assert.equal(JSON.stringify(again.prepare('SELECT * FROM categories ORDER BY id').all()), snapshot);
   assert.deepEqual(byGroup(again), before);

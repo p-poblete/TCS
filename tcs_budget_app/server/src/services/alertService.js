@@ -8,11 +8,13 @@ const categoryService = require('./categoryService');
 const analyticsService = require('./analyticsService');
 const recurringService = require('./recurringService');
 const goalService = require('./goalService');
+const fxService = require('./fxService');
 const dates = require('../utils/dates');
 
-const LEVEL = { limit_exceeded: 'danger', savings_low: 'warning', unreconciled: 'warning', estimated_rate: 'warning', goal_overdue: 'warning' };
+const LEVEL = { limit_exceeded: 'danger', savings_low: 'warning', unreconciled: 'warning', estimated_rate: 'warning', goal_overdue: 'warning', fx_threshold: 'warning' };
 const UNRECONCILED_DAYS = 30;
 const LOW_BALANCE_DAYS = 14; // aviso de saldo bajo: próximos 14 días (M11)
+const SAVINGS_MIN_DAY = 8; // E.5: el mes en curso solo avisa de ahorro bajo desde el día 8 (el mes anterior, completo, siempre)
 const PAYMENT_DAYS = 3; // aviso de pago: próximos 3 días (R10)
 
 class AlertService {
@@ -41,7 +43,8 @@ class AlertService {
       // R7: ahorro por debajo del objetivo en el mes en curso o al cierre (el mes anterior); por encima, nada
       if (savingsMonths.includes(month)) {
         const savings = data.groups.find((g) => g.key === 'savings');
-        if (data.tracked && savings.below) out.push({ type: 'savings_low', scope: 'group:savings', period: month, params: { group: 'savings', spent: savings.spent, objective: savings.objective, currency: data.currency, closed: data.isClosed } });
+        const tooEarly = month === current && Number(today.slice(8, 10)) < SAVINGS_MIN_DAY;
+        if (data.tracked && savings.below && !tooEarly) out.push({ type: 'savings_low', scope: 'group:savings', period: month, params: { group: 'savings', spent: savings.spent, objective: savings.objective, currency: data.currency, closed: data.isClosed } });
       }
     }
 
@@ -77,7 +80,16 @@ class AlertService {
     for (const day of alertRepository.estimatedDays(userId)) {
       out.push({ type: 'estimated_rate', scope: 'rate', period: day, params: { date: day } });
     }
+
+    // C12.2: la tasa USD/PEN del día cruza el umbral «USD ≥ X» (una por día: el período es la fecha de la tasa)
+    const fx = fxService.crossing(userId, now);
+    if (fx) out.push({ type: 'fx_threshold', scope: 'fx:USD-PEN', period: fx.date, params: { pair: 'USD-PEN', rate: fx.rate, threshold: fx.threshold, date: fx.date } });
     return out;
+  }
+
+  /** C12.2: tras cada refresco del ticker, evalúa a los usuarios con umbral de USD activo. */
+  evaluateFxUsers(io) {
+    for (const u of userRepository.withFxThreshold()) this.evaluateInBackground(u.id, { io });
   }
 
   /**
