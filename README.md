@@ -4,13 +4,11 @@ Aplicación web de finanzas personales en varias divisas, para quien cobra y gas
 
 ## Capturas
 
-Las capturas son de una versión anterior al rediseño de la interfaz; no muestran las pantallas actuales.
+Datos ficticios.
 
-| Tablero con sesión iniciada | Importación CSV |
-| --- | --- |
-| ![Tablero con ingresos, gastos, saldo y distribución 50/30/20](entregables/jwt/02-tablero-sesion.png) | ![Visor e importador CSV en escritorio](entregables/capturas/escritorio.png) |
+![Tablero de TCS con ingresos, gastos, saldo y resumen del mes](docs/capturas/tablero.png)
 
-Más: [inicio de sesión](entregables/jwt/01-login-error.png), [menú de opciones](entregables/jwt/03-menu-cerrar-sesion.png), [presupuesto importado](entregables/capturas/presupuesto-importado.png), [tableta](entregables/capturas/tablet.png) y [móvil](entregables/capturas/movil.png).
+![Presupuesto mensual de TCS con ingreso planificado y límites por categoría del grupo Necesidades](docs/capturas/presupuesto.png)
 
 ## Funciones principales
 
