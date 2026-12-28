@@ -5,3 +5,7 @@
 tcs_budget_app/server/src/database/*.db
 tcs_budget_app/server/src/database/*.db-*
 *.db.*.bak
+
+# Dependencias y compilados
+node_modules/
+dist/
